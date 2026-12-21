@@ -1,0 +1,7 @@
+{
+  "name": "ccar-f-practice",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Timed practice exams and study notes for the Claude Certified Architect Foundations exam. Unofficial.",
+  "scripts": { "test": "node --test", "start": "python3 -m http.server 8080" }
+}
