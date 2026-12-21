@@ -2,12 +2,13 @@
 
 Timed mock exams and drills for four Claude certification exams: **Architect – Foundations (CCAR-F)**, **Architect – Professional (CCAR-P)**, **Developer – Foundations (CCDV-F)** and **Developer – Professional (CCDV-P)**. Pick an exam from the card screen first; each one keeps its own progress. Everything runs in the browser: no server, no account, no build step.
 
-> Unofficial. Not affiliated with or endorsed by Anthropic. All questions (CCAR-F 120, CCAR-P 78, CCDV-F 72, CCDV-P 50) are original, written from the public exam guides. They are not real exam questions. Please do not add real exam content: candidates agree not to disclose it.
+> Unofficial. Not affiliated with or endorsed by Anthropic. All questions (CCAR-F 133, CCAR-P 90, CCDV-F 84, CCDV-P 62) are original, written from the public exam guides. They are not real exam questions. Please do not add real exam content: candidates agree not to disclose it.
 
 ## What it does
 
 - **Exam picker**: cards for each exam, with question counts, items, minutes, pass mark and your progress.
-- **Mock exam**: random questions and a countdown paced like the real exam (120 minutes for 60 or 70 items), answers shown at the end.
+- **Mock exam**: random questions and a countdown 15% tighter than the real exam's pace (120 minutes for 60 or 70 items), answers shown at the end.
+- **Harder than the real thing**: each exam has a hard tier (`"hard": true`) of long scenarios where two options look defensible and the difference is one constraint in the stem, plus more multiple-response items. Pick "Hard questions only" under *Which questions*.
 - **Drill**: instant explanation for every option after each answer, plus a one-line rule to remember.
 - **Randomised**: question order and option order change on every run. Some items are multiple-response ("Select TWO"), as on the exam.
 - **Starts fresh**: a new visitor sees an unscored objective map. It fills in from practice, and "Focus on my weak spots" follows it.
@@ -45,7 +46,7 @@ Any static host works. For GitHub Pages: Settings, Pages, deploy from the `main`
 ```json
 {"id":"q001","obj":"O10","dom":3,"scen":"Code Generation with Claude Code","q":"Stem. Use `code` and ```fences```.",
  "opts":["A","B","C","D"],"why":["Correct. why A is right","why B is wrong","why C is wrong","why D is wrong"],
- "ans":[0],"multi":false,"rule":"One-line takeaway."}
+ "ans":[0],"multi":false,"rule":"One-line takeaway."}  // optional: "hard":true
 ```
 
 `obj` is an objective id from `exams.js`: `O1`–`O29` for CCAR-F (they match the score report), and `domain.number`, such as `3.2`, for the others. Multiple-response items set `ans` to several indexes, `multi` to `true`, and say "TWO" in the stem. `npm test` checks all of this, including that each explanation agrees with the answer key.

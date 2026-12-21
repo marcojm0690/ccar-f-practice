@@ -60,3 +60,11 @@ test("ccar-f objectives match the score-report parser", () => {
   for (const id of Object.keys(SIGNATURES)) assert.ok(ids.has(id), `${id} is in the registry`);
   assert.strictEqual(ids.size, Object.keys(SIGNATURES).length);
 });
+
+for (const e of EXAMS) {
+  test(`${e.id}: has a hard tier flagged with hard: true`, () => {
+    const hard = banks[e.id].filter(q => q.hard);
+    assert.ok(hard.length >= 10, `${e.id} has ${hard.length} hard questions, want at least 10`);
+    assert.ok(hard.every(q => q.hard === true), "hard is a boolean flag");
+  });
+}
