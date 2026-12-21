@@ -1,47 +1,12 @@
 /* CCAR-F retake practice. Plain script, no build step. */
 "use strict";
 
-// The 29 objectives that appear on the Foundations score report. Scores come from the user, never from this file.
-const OBJ = [
-  { id: "O1", d: 1, t: "Orchestration safeguards: every session ends resolved or escalated" },
-  { id: "O2", d: 1, t: "Structured handoff packages" },
-  { id: "O3", d: 1, t: "Session resumption and targeted re-analysis" },
-  { id: "O4", d: 1, t: "Dynamic task decomposition" },
-  { id: "O5", d: 1, t: "PreToolUse / PostToolUse hooks for business rules" },
-  { id: "O6", d: 1, t: "Agentic loop and stop_reason" },
-  { id: "O13", d: 2, t: "Codebase exploration with Grep, Glob, Read" },
-  { id: "O14", d: 2, t: "MCP server scope: project vs user" },
-  { id: "O26", d: 2, t: "Structured MCP error handling" },
-  { id: "O27", d: 2, t: "Tool descriptions and disambiguation" },
-  { id: "O28", d: 2, t: "MCP integration, env var expansion, discovery" },
-  { id: "O29", d: 2, t: "tool_choice and prerequisite sequencing" },
-  { id: "O7", d: 3, t: "Custom slash commands: project vs user" },
-  { id: "O8", d: 3, t: "Iterative refinement workflows" },
-  { id: "O9", d: 3, t: "Plan mode vs direct execution" },
-  { id: "O10", d: 3, t: "Settings permissions / hooks vs CLAUDE.md" },
-  { id: "O11", d: 3, t: "Choosing the configuration mechanism" },
-  { id: "O12", d: 3, t: "PostToolUse hooks for formatting, linting, tests" },
-  { id: "O16", d: 3, t: "@ references vs CLAUDE.md vs inline context" },
-  { id: "O20", d: 4, t: "Synchronous vs Message Batches API" },
-  { id: "O21", d: 4, t: "Most reliable structured output method" },
-  { id: "O22", d: 4, t: "Schema design: optional, nullable, enums" },
-  { id: "O23", d: 4, t: "Tool use with JSON schema, tool_choice" },
-  { id: "O24", d: 4, t: "Extraction accuracy: few-shot, normalisation" },
-  { id: "O25", d: 4, t: "Feedback loops from structured error metadata" },
-  { id: "O15", d: 5, t: "Context strategies for long exploration" },
-  { id: "O17", d: 5, t: "Stateless API: conversation history" },
-  { id: "O18", d: 5, t: "Escalation criteria, honouring human requests" },
-  { id: "O19", d: 5, t: "Human review routing and confidence" },
-];
-const OBJ_BY = Object.fromEntries(OBJ.map(o => [o.id, o]));
-const DOMAINS = {
-  1: "Domain 1 · Agentic Architecture & Orchestration (27%)",
-  2: "Domain 2 · Tool Design & MCP Integration (18%)",
-  3: "Domain 3 · Claude Code Configuration & Workflows (20%)",
-  4: "Domain 4 · Prompt Engineering & Structured Output (20%)",
-  5: "Domain 5 · Context Management & Reliability (15%)",
-};
-const SECS_PER_Q = 120; // real exam: 120 minutes for 60 items
+// The exam registry lives in exams.js. EX is the exam currently open; OBJ and OBJ_BY follow it.
+const EX_ALL = window.CCAR_EXAMS.EXAMS;
+let EX = null, OBJ = [], OBJ_BY = {};
+const BANKS = {}; // exam id -> question list
+const domLabel = d => `${d} · ${EX.domains[d].n}`;
+const domIds = () => Object.keys(EX.domains).map(Number);
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -62,10 +27,19 @@ const mmss = s => {
 function shuffle(a) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 
 // ---- persistence (convenience only; the page works without it) ----
+// One localStorage entry. v1 held a single exam (CCAR-F); v2 keeps a record per exam. `store` is the open exam's record.
 const KEY = "ccarf.practice.v1";
-let store = { history: [], qstats: {}, report: null };
-function load() { try { const v = JSON.parse(localStorage.getItem(KEY)); if (v && v.history && v.qstats) store = Object.assign({ report: null }, v); } catch (e) { /* no storage */ } }
-function save() { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) { /* no storage */ } }
+const blankStore = () => ({ history: [], qstats: {}, report: null });
+let root = { v: 2, exam: null, data: {} };
+let store = blankStore();
+function load() {
+  try {
+    const v = JSON.parse(localStorage.getItem(KEY));
+    if (v && v.v === 2) root = v;
+    else if (v && v.history && v.qstats) root = { v: 2, exam: "ccar-f", data: { "ccar-f": Object.assign(blankStore(), v) } };
+  } catch (e) { /* no storage */ }
+}
+function save() { try { if (EX) { root.data[EX.id] = store; root.exam = EX.id; } localStorage.setItem(KEY, JSON.stringify(root)); } catch (e) { /* no storage */ } }
 
 let QS = [];
 let S = null; // active session
@@ -96,10 +70,10 @@ function renderHome() {
       (zero ? `<div class="fig"><b>${zero}</b><span>at 0%</span></div>` : "") + `</div>` +
       `<p class="lede">${R.date ? "Report dated " + esc(R.date) + ". " : ""}Each objective had only a handful of items on the exam, so treat these as hints. Practice accuracy replaces the report figure once you have three answers on an objective. Weakest first within each domain.</p>`;
   } else {
-    $("#gap").innerHTML = `<p class="lede">Nothing is scored yet. This fills in as you practise, and weighted sessions follow it. If you have a score report, add it on the right to start from that. Weakest first within each domain.</p>`;
+    $("#gap").innerHTML = `<p class="lede">Nothing is scored yet. This fills in as you practise, and weighted sessions follow it.${EX.hasReport ? " If you have a score report, add it on the right to start from that." : ""} Weakest first within each domain.</p>`;
   }
 
-  const map = [1, 2, 3, 4, 5].map(d => {
+  const map = domIds().map(d => {
     const rows = OBJ.filter(o => o.d === d).sort((a, b) => (eff(a.id) ?? 50) - (eff(b.id) ?? 50)).map(o => {
       const n = counts[o.id] || 0, pa = practiceAcc(o.id), r = rep(o.id), e = eff(o.id);
       const sub = [r != null ? `report ${r}%` : null, pa ? `practice ${pa.pct}% (${pa.seen})` : null].filter(Boolean).join(" · ");
@@ -111,19 +85,26 @@ function renderHome() {
         <button class="mini" data-drill="${o.id}" ${n ? "" : "disabled"} aria-label="Drill ${o.id}, ${n} questions">${n ? "Drill " + n : "n/a"}</button>
       </li>`;
     }).join("");
-    const [num, name, wt] = DOMAINS[d].match(/^Domain (\d) · (.+) \((\d+%)\)$/).slice(1);
-    return `<section class="dom"><h3>${num} · ${name} <span>${wt} of exam</span></h3><ul>${rows}</ul></section>`;
+    return `<section class="dom"><h3>${esc(domLabel(d))} <span>${EX.domains[d].w}% of exam</span></h3><ul>${rows}</ul></section>`;
   }).join("");
   $("#objmap").innerHTML = map;
   renderReportBox();
 
-  $("#qcount").textContent = QS.length;
   const full = $("#opt-count option[value=all]"); if (full) full.textContent = `All (${QS.length})`;
   updateTimeHint();
 }
 
 function renderReportBox() {
   const R = store.report;
+  $("#factsbox").innerHTML = `<h2>About this exam</h2>
+    <dl class="facts"><div><dt>Code</dt><dd>${EX.code}</dd></div>
+    <div><dt>Items</dt><dd>${EX.items}${EX.scored ? ` (${EX.scored} scored)` : ""}</dd></div>
+    <div><dt>Time</dt><dd>${EX.minutes} minutes</dd></div>
+    <div><dt>Pass mark</dt><dd>${EX.pass} of 1,000</dd></div></dl>
+    <p><a href="${EX.guide}">Official exam guide (PDF)</a></p>`;
+  $("#tips").innerHTML = `A good loop: ${EX.hasNotes ? `read the <a href="#${EX.id}/notes" data-tab="notes">study note</a> for one weak cluster, then ` : ""}drill one weak objective until you can explain every wrong option, then finish with timed mocks. Options reshuffle each time, so remember the reason, not the position. Multiple-response items say how many to choose, like the real exam.`;
+  $("#reportbox").hidden = !EX.hasReport;
+  if (!EX.hasReport) { $("#reportbox").innerHTML = ""; return; }
   $("#reportbox").innerHTML = R
     ? `<h2>Score report</h2>
        <p class="muted">${R.manual ? "Entered by hand" : `Read from your PDF, ${R.matched} of ${R.rows} objectives matched`}${R.date ? ", " + esc(R.date) : ""}. Stored only in this browser.</p>
@@ -135,14 +116,14 @@ function renderReportBox() {
 }
 
 // "O13" is shown as "13": the letter O is hard to tell from a zero at small sizes. Screen readers still hear "O13".
-const oidTag = id => `<span class="oid"><span class="sr">O</span>${id.slice(1)}</span>`;
+const oidTag = id => /^O\d+$/.test(id) ? `<span class="oid"><span class="sr">O</span>${id.slice(1)}</span>` : `<span class="oid"><span class="sr">Objective </span>${id}</span>`;
 const modeVal = () => ($("input[name=opt-mode]:checked") || {}).value || "mock";
 function updateTimeHint() {
   const mode = modeVal(), c = $("#opt-count").value;
   const n = c === "all" ? QS.length : Math.min(+c, QS.length);
   $("#start").textContent = mode === "mock" ? "Start mock exam" : "Start drill";
   $("#timehint").textContent = mode === "mock"
-    ? `${n} questions, ${mmss(n * SECS_PER_Q)} on the clock (2 minutes each, as on the real exam).`
+    ? `${n} questions, ${mmss(n * EX.secsPerQ)} on the clock (${mmss(EX.secsPerQ)} each, as on the real exam).`
     : `${n} questions, no time limit. A stopwatch runs in the background.`;
 }
 
@@ -176,7 +157,7 @@ function start(cfg) {
   if (!picked.length) { toast("No questions match that selection yet."); return; }
   S = {
     cfg, mode: cfg.mode, t0: Date.now(), cur: 0, done: false, over: false,
-    limit: cfg.mode === "mock" ? picked.length * SECS_PER_Q : 0, elapsed: 0,
+    limit: cfg.mode === "mock" ? picked.length * EX.secsPerQ : 0, elapsed: 0,
     items: picked.map(q => ({ q, order: shuffle(q.opts.map((_, i) => i)), picked: [], flagged: false, secs: 0, checked: false })),
   };
   showView("quiz"); renderQuiz(true);
@@ -226,7 +207,7 @@ function renderQuiz(toTop = false) {
   $("#quiz").innerHTML = `
     <div class="qbar">
       <div class="qpos">Question <b>${S.cur + 1}</b> of ${n}</div>
-      <div class="qt">This question <b id="qtime">${mmss(it.secs)}</b> / 2:00</div>
+      <div class="qt">This question <b id="qtime">${mmss(it.secs)}</b> / ${mmss(EX.secsPerQ)}</div>
       <div class="clock ${S.limit && S.limit - S.elapsed < S.limit * 0.15 ? "low" : ""}"><span class="lbl">${S.limit ? "Time left" : "Elapsed"}</span><b id="clock">${S.limit ? mmss(S.limit - S.elapsed) : mmss(S.elapsed)}</b></div>
       <button id="btn-finish">${drill ? "End session" : "Finish exam"}</button>
     </div>
@@ -297,7 +278,7 @@ function renderResults() {
     <div class="score ${verdict[0]}">
       <div class="big"><b>${pct}%</b><span>${r.correct} of ${r.n} correct</span></div>
       <div class="info"><p class="v">${verdict[1]}</p>
-      <p class="muted">${S.over ? "Time ran out and the exam was submitted. " : ""}${mmss(S.elapsed)}${S.limit ? " of " + mmss(S.limit) : ""} used, ${mmss(avg)} per question on average (the real exam allows 2:00).</p></div>
+      <p class="muted">${S.over ? "Time ran out and the exam was submitted. " : ""}${mmss(S.elapsed)}${S.limit ? " of " + mmss(S.limit) : ""} used, ${mmss(avg)} per question on average (the real exam allows about ${mmss(EX.secsPerQ)}).</p></div>
     </div>
     <div class="acts"><button class="primary" id="r-review">Review every answer</button>
       <button id="r-missed" ${missed ? "" : "disabled"}>Retry the ${missed} I missed</button>
@@ -330,33 +311,93 @@ function renderProgress() {
   const answered = Object.values(store.qstats).reduce((a, s) => a + s.seen, 0), okc = Object.values(store.qstats).reduce((a, s) => a + s.ok, 0);
   const rows = OBJ.slice().sort((a, b) => (eff(a.id) ?? 50) - (eff(b.id) ?? 50)).map(o => {
     const pa = practiceAcc(o.id), r = rep(o.id);
-    return `<tr><td>${oidTag(o.id)}${esc(o.t)}</td><td class="num">${r != null ? r + "%" : "–"}</td><td class="num">${pa ? pa.pct + "%" : "–"}</td><td class="num">${pa ? pa.seen : 0}</td></tr>`;
+    return `<tr><td>${oidTag(o.id)}${esc(o.t)}</td>${EX.hasReport ? `<td class="num">${r != null ? r + "%" : "–"}</td>` : ""}<td class="num">${pa ? pa.pct + "%" : "–"}</td><td class="num">${pa ? pa.seen : 0}</td></tr>`;
   }).join("");
   const hist = h.slice().reverse().slice(0, 12).map(x => `<tr><td>${new Date(x.t).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}</td><td>${x.mode === "mock" ? "Mock exam" : "Drill"}</td><td class="num">${x.correct}/${x.n}</td><td class="num">${Math.round(100 * x.correct / x.n)}%</td><td class="num">${mmss(x.secs)}</td></tr>`).join("");
   $("#progress").innerHTML = `
     <div class="stats"><div><b>${h.length}</b><span>sessions</span></div><div><b>${answered}</b><span>answers given</span></div><div><b>${answered ? Math.round(100 * okc / answered) + "%" : "–"}</b><span>overall accuracy</span></div></div>
-    <h3>Objectives: score report vs your practice</h3>
+    <h3>${EX.hasReport ? "Objectives: score report vs your practice" : "Objectives: your practice"}</h3>
     <p class="fine">History stays in this browser only, so the browser can clear it.</p>
-    <div class="tablewrap"><table><thead><tr><th>Objective</th><th class="num">Report</th><th class="num">Practice</th><th class="num">Answers</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <div class="tablewrap"><table><thead><tr><th>Objective</th>${EX.hasReport ? `<th class="num">Report</th>` : ""}<th class="num">Practice</th><th class="num">Answers</th></tr></thead><tbody>${rows}</tbody></table></div>
     <h3>Recent sessions</h3>
     ${hist ? `<div class="tablewrap"><table><thead><tr><th>When</th><th>Type</th><th class="num">Score</th><th class="num">%</th><th class="num">Time</th></tr></thead><tbody>${hist}</tbody></table></div>` : `<p class="muted">No sessions yet. Run a drill to start your record.</p>`}
     <div class="acts"><button id="p-reset">${window._resetArmed ? "Click again to erase history" : "Erase history"}</button></div>`;
 }
 
 // ---------- views / wiring ----------
+const VIEWS = ["exams", "home", "notes", "progress", "quiz", "results", "review"];
 function showView(v) {
-  ["home", "quiz", "results", "review"].forEach(id => { $("#" + id).hidden = id !== v; });
-  $("#tabs").hidden = v !== "home" && v !== "tabs";
+  VIEWS.forEach(id => { $("#" + id).hidden = id !== v; });
+  $("#tabs").hidden = v !== "home";
   $("#masthead").hidden = v === "quiz";
 }
 function showTab(t) {
+  if (t === "notes" && !EX.hasNotes) t = "home";
   $$(".tabbtn").forEach(b => { const on = b.dataset.tab === t; b.setAttribute("aria-selected", on); b.classList.toggle("on", on); });
-  ["home", "notes", "progress"].forEach(id => { $("#" + id).hidden = id !== t; });
-  ["quiz", "results", "review"].forEach(id => { $("#" + id).hidden = true; });
+  $("#notes-tab").hidden = !EX.hasNotes;
+  VIEWS.forEach(id => { $("#" + id).hidden = id !== t; });
   $("#tabs").hidden = false; $("#masthead").hidden = false;
   if (t === "progress") renderProgress();
   if (t === "home") renderHome();
-  try { history.replaceState(null, "", "#" + (t === "home" ? "practice" : t)); } catch (e) { /* sandboxed frame */ }
+  setHash(EX.id + "/" + (t === "home" ? "practice" : t));
+  window.scrollTo({ top: 0 });
+}
+function setHash(h) { try { history.replaceState(null, "", "#" + h); } catch (e) { /* sandboxed frame */ } }
+
+// ---------- exam picker ----------
+function examStats(id) {
+  const d = root.data[id]; if (!d) return null;
+  const seen = Object.values(d.qstats || {}).reduce((a, x) => a + x.seen, 0), ok = Object.values(d.qstats || {}).reduce((a, x) => a + x.ok, 0);
+  return { sessions: (d.history || []).length, acc: seen ? Math.round(100 * ok / seen) : null };
+}
+function renderExams() {
+  const card = e => {
+    const n = (BANKS[e.id] || []).length, st = examStats(e.id), last = root.exam === e.id;
+    return `<button class="xcard" data-exam="${e.id}" ${n ? "" : "disabled"}>
+      <span class="xlevel">${e.level}${last ? " · last used" : ""}</span>
+      <span class="xname">${esc(e.name)}</span>
+      <span class="xcode">${e.code}</span>
+      <span class="xblurb">${esc(e.blurb)}</span>
+      <span class="xmeta">${n} questions · ${Object.keys(e.domains).length} domains · ${e.objectives.length} objectives</span>
+      <span class="xmeta">${e.items} items · ${e.minutes} min · pass ${e.pass}</span>
+      <span class="xprog">${st && st.sessions ? `${st.sessions} session${st.sessions === 1 ? "" : "s"}${st.acc != null ? ` · ${st.acc}% accuracy` : ""}` : "Not started"}</span>
+    </button>`;
+  };
+  const row = track => `<h3 class="xtrack">${track}</h3><div class="xgrid">${EX_ALL.filter(e => e.track === track).map(card).join("")}</div>`;
+  $("#exams").innerHTML = `<h2>Choose an exam</h2>
+    <p class="lede">Each exam has its own question bank, objective map and progress. Domains and weights follow the official exam guides.</p>
+    ${row("Architect")}${row("Developer")}`;
+}
+function showExams() {
+  S = null; clearInterval(tickId);
+  showView("exams"); renderExams(); setHash("exams");
+  $("#examline").innerHTML = "Claude certification practice, unofficial";
+  document.title = "Claude certification practice";
+  window.scrollTo({ top: 0 });
+}
+function buildSetup() {
+  $("#opt-dom").innerHTML = `<option value="">All domains</option>` + domIds().map(d => `<option value="${d}">${esc(domLabel(d))}</option>`).join("");
+  $("#opt-count").innerHTML = [10, 20, 30].map(n => `<option value="${n}" ${n === 20 ? "selected" : ""}>${n}</option>`).join("") +
+    `<option value="${EX.fullLen}">${EX.fullLen} (full exam length)</option><option value="all">All</option>`;
+  $("#examline").innerHTML = `${esc(EX.name)} <span class="muted">· ${EX.code} · ${QS.length} questions</span> <button class="linkbtn" data-act="exams">Switch exam</button>`;
+  document.title = `${EX.code} practice`;
+}
+function selectExam(id) {
+  EX = window.CCAR_EXAMS.byId(id);
+  OBJ = EX.objectives; OBJ_BY = Object.fromEntries(OBJ.map(o => [o.id, o]));
+  QS = BANKS[id] || [];
+  store = Object.assign(blankStore(), root.data[id] || {});
+  S = null; clearInterval(tickId);
+  save(); buildSetup();
+}
+function route() {
+  const [a, b] = location.hash.slice(1).split("/");
+  const named = EX_ALL.some(e => e.id === a);
+  const id = named ? a : (root.exam && EX_ALL.some(e => e.id === root.exam) ? root.exam : null);
+  if (a === "exams" || !id) return showExams();
+  selectExam(id);
+  const tab = named ? b : a;
+  showTab(tab === "notes" || tab === "progress" ? tab : "home");
 }
 let toastId;
 function toast(msg) { const t = $("#toast"); t.textContent = msg; t.hidden = false; clearTimeout(toastId); toastId = setTimeout(() => t.hidden = true, 3200); }
@@ -397,7 +438,7 @@ async function importReport(file) {
   } catch (e) { toast("Could not read that PDF: " + (e.message || e)); }
 }
 function editScores() {
-  const rows = [1, 2, 3, 4, 5].map(d => `<h4>${DOMAINS[d]}</h4>` + OBJ.filter(o => o.d === d).map(o =>
+  const rows = domIds().map(d => `<h4>${esc(domLabel(d))}</h4>` + OBJ.filter(o => o.d === d).map(o =>
     `<div class="es"><label for="es-${o.id}">${oidTag(o.id)}${esc(o.t)}</label><input id="es-${o.id}" type="number" min="0" max="100" inputmode="numeric" placeholder="–" value="${rep(o.id) ?? ""}"></div>`).join("")).join("");
   $("#modal").innerHTML = `<div class="dlg wide" role="dialog" aria-modal="true" aria-labelledby="es-title"><h3 id="es-title">Percent correct per objective</h3>
     <p class="muted">Copy the numbers from your score report. Leave blank if an objective was not on your report.</p><div class="esbody">${rows}</div>
@@ -416,8 +457,12 @@ document.addEventListener("dragleave", e => { const z = e.target.closest && e.ta
 document.addEventListener("drop", e => { if (e.target.closest && e.target.closest("#dropzone")) { e.preventDefault(); e.target.closest("#dropzone").classList.remove("over"); importReport(e.dataTransfer.files[0]); } });
 
 document.addEventListener("click", e => {
+  const tabLink = e.target.closest("a[data-tab]");
+  if (tabLink) { e.preventDefault(); return showTab(tabLink.dataset.tab); }
   if (e.target.closest("#dropzone")) return $("#report-file").click();
   const b = e.target.closest("button, label.opt"); if (!b) return;
+  if (b.dataset.exam) { selectExam(b.dataset.exam); return showTab("home"); }
+  if (b.dataset.act === "exams") return showExams();
   if (b.dataset.tab) return showTab(b.dataset.tab);
   if (b.dataset.drill) return start({ mode: "drill", objs: [b.dataset.drill], count: "all", focus: "equal" });
   if (b.id === "rp-pick") return $("#report-file").click();
@@ -436,7 +481,7 @@ document.addEventListener("click", e => {
     case "btn-check": S.items[S.cur].checked = true; return renderQuiz();
     case "btn-finish": case "btn-finish2": return confirmFinish();
     case "r-review": showView("review"); return renderReview("all");
-    case "r-new": S = null; showView("home"); return showTab("home");
+    case "r-new": S = null; return showTab("home");
     case "rv-back": showView("results"); return renderResults();
     case "r-missed": return start({ mode: "drill", ids: S.items.filter(x => !isRight(x)).map(x => x.q.id), count: "all", focus: "equal" });
     case "p-reset": if (window._resetArmed) { store = { history: [], qstats: {}, report: store.report }; save(); window._resetArmed = false; toast("History erased."); } else window._resetArmed = true; return renderProgress();
@@ -466,13 +511,16 @@ document.addEventListener("keydown", e => {
 async function init() {
   load();
   try {
-    const res = await fetch("questions.json", { cache: "no-cache" });
-    QS = await res.json();
+    await Promise.all(EX_ALL.map(async e => {
+      try { const res = await fetch(e.bank, { cache: "no-cache" }); BANKS[e.id] = res.ok ? await res.json() : []; } catch (err) { BANKS[e.id] = []; }
+    }));
+    if (!Object.values(BANKS).some(b => b.length)) throw new Error("no question files found");
   } catch (e) {
-    $("#home").innerHTML = `<p class="err">The question bank could not be loaded (${esc(e.message || e)}). Reload the page.</p>`;
+    $("#exams").hidden = false; $("#home").hidden = true;
+    $("#exams").innerHTML = `<p class="err">The question banks could not be loaded (${esc(e.message || e)}). Reload the page.</p>`;
     return;
   }
-  const h = location.hash.slice(1);
-  showTab(h === "notes" ? "notes" : h === "progress" ? "progress" : "home");
+  window.addEventListener("hashchange", () => { if (!S || S.done) route(); });
+  route();
 }
 init();

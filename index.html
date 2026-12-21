@@ -129,6 +129,26 @@ select { font: 14px var(--font); padding: 8px 10px; border-radius: 6px; border: 
   .objrow .mini { grid-column: 4; grid-row: 1 / 3; }
 }
 
+.facts { margin: 0 0 10px; display: grid; gap: 6px; }
+.facts div { display: flex; justify-content: space-between; gap: 12px; font-size: 13.5px; border-bottom: 1px solid var(--line); padding-bottom: 6px; }
+.facts dt { color: var(--muted); } .facts dd { margin: 0; font-weight: 500; text-align: right; }
+#factsbox p { margin: 0; }
+#side .panel + .panel { margin-top: 16px; }
+.linkbtn { background: none; border: 0; padding: 0; margin-left: 6px; font: 500 13.5px var(--font); color: var(--accent); text-decoration: underline; text-underline-offset: 2px; border-radius: 3px; }
+.linkbtn:hover:not(:disabled) { background: none; opacity: .8; }
+
+/* exam picker */
+.xtrack { font: 600 13px var(--font); letter-spacing: .02em; margin: 30px 0 10px; padding-bottom: 6px; border-bottom: 1px solid var(--ink); }
+.xgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+@media (max-width: 700px) { .xgrid { grid-template-columns: 1fr; } }
+.xcard { display: flex; flex-direction: column; align-items: flex-start; gap: 0; text-align: left; width: 100%; padding: 20px; border-radius: 8px; border: 1px solid var(--line2); background: var(--panel); font: 400 14px/1.5 var(--font); }
+.xcard:hover:not(:disabled) { border-color: var(--ink); background: var(--panel); box-shadow: 0 0 0 1px var(--ink); }
+.xlevel { font-size: 11.5px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; color: var(--accent); margin-bottom: 8px; }
+.xname { font: 600 21px/1.2 var(--serif); }
+.xcode { font: 500 12px var(--mono); color: var(--muted); margin: 3px 0 10px; }
+.xblurb { color: var(--muted); font-size: 14px; margin-bottom: 14px; }
+.xmeta { font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.xprog { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--line); width: 100%; font-size: 13px; font-weight: 500; }
 .dlg.wide { max-width: 560px; max-height: 88vh; display: flex; flex-direction: column; }
 .esbody { overflow-y: auto; margin: 6px 0; padding-right: 4px; }
 .esbody h4 { margin: 16px 0 4px; font-size: 12.5px; color: var(--muted); font-weight: 600; }
@@ -243,19 +263,22 @@ td .oid { margin-right: 8px; }
 <body>
 <div class="page">
   <header class="top" id="masthead">
-    <h1>CCAR-F practice</h1>
-    <div class="sub">Claude Certified Architect – Foundations · <span id="qcount">–</span> scenario questions, reshuffled every run</div>
+    <h1>Claude certification practice</h1>
+    <div class="sub" id="examline">Unofficial</div>
   </header>
 
   <nav class="tabs" id="tabs" role="tablist" aria-label="Sections">
     <button class="tabbtn on" role="tab" data-tab="home" aria-selected="true">Practice</button>
-    <button class="tabbtn" role="tab" data-tab="notes" aria-selected="false">Study notes</button>
+    <button class="tabbtn" role="tab" id="notes-tab" data-tab="notes" aria-selected="false">Study notes</button>
     <button class="tabbtn" role="tab" data-tab="progress" aria-selected="false">Progress</button>
   </nav>
 
   <main>
+  <!-- EXAM PICKER -->
+  <section id="exams" hidden></section>
+
   <!-- PRACTICE -->
-  <section id="home">
+  <section id="home" hidden>
     <div class="home">
       <section id="setup" class="panel">
         <h2>Start a session</h2>
@@ -275,9 +298,10 @@ td .oid { margin-right: 8px; }
       </section>
 
       <aside id="side">
+        <div class="panel" id="factsbox"></div>
         <div class="panel" id="reportbox"></div>
         <input type="file" id="report-file" accept="application/pdf,.pdf" hidden>
-        <p class="tips">A good loop: read the <a href="#notes" data-tab="notes" onclick="event.preventDefault();document.querySelector('[data-tab=notes]').click()">study note</a> for one weak cluster, drill that objective until you can explain every wrong option, then finish with timed mocks. Options reshuffle each time, so remember the reason, not the position. Multiple-response items say how many to choose, like the real exam.</p>
+        <p class="tips" id="tips"></p>
       </aside>
 
       <section id="mapsec">
@@ -536,10 +560,11 @@ while (true) {
   <!-- PROGRESS -->
   <section id="progress" hidden></section>
   </main>
-  <footer class="foot muted">Unofficial practice material, not affiliated with Anthropic. Questions are original and written from the public exam guide. Runs entirely in your browser; a score report PDF is read locally and never uploaded.</footer>
+  <footer class="foot muted">Unofficial practice material, not affiliated with Anthropic. Questions are original, written from the public exam guides, and are not real exam questions. Everything runs in your browser; a score report PDF is read locally and never uploaded.</footer>
 </div>
 <div id="modal" hidden></div>
 <div id="toast" hidden role="status"></div>
+<script src="exams.js"></script>
 <script src="report.js"></script>
 <script src="app.js"></script>
 </body>
