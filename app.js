@@ -89,26 +89,30 @@ function renderHome() {
     const known = OBJ.filter(o => rep(o.id) != null);
     const below = known.filter(o => rep(o.id) < 70).length, zero = known.filter(o => rep(o.id) === 0).length;
     $("#gap").innerHTML =
-      (R.yourScore ? `<div class="gapnum"><b>${R.yourScore}</b><span>your score</span></div>` : "") +
-      (R.passScore ? `<div class="gapnum"><b>${R.passScore}</b><span>pass mark</span></div>` : "") +
-      `<p>${R.date ? "Report dated " + esc(R.date) + ". " : ""}<b>${below} of ${known.length}</b> scored objectives were under 70% and <b>${zero}</b> were at 0%. Each objective had only a handful of items, so read these as strong hints, not exact measurements. Sessions set to “Focus on my weak spots” lean on them.</p>`;
+      `<div class="figs">` +
+      (R.yourScore ? `<div class="fig"><b>${R.yourScore}</b><span>your score</span></div>` : "") +
+      (R.passScore ? `<div class="fig"><b>${R.passScore}</b><span>pass mark</span></div>` : "") +
+      `<div class="fig"><b>${below}<small class="muted" style="font-size:16px"> / ${known.length}</small></b><span>objectives under 70%</span></div>` +
+      (zero ? `<div class="fig"><b>${zero}</b><span>at 0%</span></div>` : "") + `</div>` +
+      `<p class="lede">${R.date ? "Report dated " + esc(R.date) + ". " : ""}Each objective had only a handful of items on the exam, so treat these as hints. Practice accuracy replaces the report figure once you have three answers on an objective. Weakest first within each domain.</p>`;
   } else {
-    $("#gap").innerHTML = `<p style="flex-basis:100%"><b>Fresh start.</b> No objective is scored yet. Practise and the map below fills in from your answers, and “Focus on my weak spots” follows it. Already sat the exam? Add your score report on the right and the map starts from that instead.</p>`;
+    $("#gap").innerHTML = `<p class="lede">Nothing is scored yet. This fills in as you practise, and weighted sessions follow it. If you have a score report, add it on the right to start from that. Weakest first within each domain.</p>`;
   }
 
   const map = [1, 2, 3, 4, 5].map(d => {
     const rows = OBJ.filter(o => o.d === d).sort((a, b) => (eff(a.id) ?? 50) - (eff(b.id) ?? 50)).map(o => {
       const n = counts[o.id] || 0, pa = practiceAcc(o.id), r = rep(o.id), e = eff(o.id);
-      const sub = [r != null ? `report ${r}%` : null, pa ? `practice ${pa.pct}% (${pa.seen})` : null].filter(Boolean).join(" · ") || "not scored yet";
+      const sub = [r != null ? `report ${r}%` : null, pa ? `practice ${pa.pct}% (${pa.seen})` : null].filter(Boolean).join(" · ");
       return `<li class="objrow ${band(e)}">
-        <div class="objtxt"><span class="oid">${o.id}</span>${esc(o.t)}</div>
+        ${oidTag(o.id)}
+        <span class="otitle">${esc(o.t)}${sub ? `<small>${sub}</small>` : ""}</span>
         <div class="bar" role="img" aria-label="${e == null ? "Not scored yet" : e + " percent"}"><i style="width:${e == null ? 0 : Math.max(e, 2)}%"></i></div>
         <span class="pct">${e == null ? "–" : e + "%"}</span>
-        <span class="prac">${sub}</span>
-        <button class="mini" data-drill="${o.id}" ${n ? "" : "disabled"} title="${n ? "Drill " + n + " questions" : "No questions for this objective"}">${n ? "Drill " + n : "n/a"}</button>
+        <button class="mini" data-drill="${o.id}" ${n ? "" : "disabled"} aria-label="Drill ${o.id}, ${n} questions">${n ? "Drill " + n : "n/a"}</button>
       </li>`;
     }).join("");
-    return `<section class="dom"><h3>${DOMAINS[d]}</h3><ul>${rows}</ul></section>`;
+    const [num, name, wt] = DOMAINS[d].match(/^Domain (\d) · (.+) \((\d+%)\)$/).slice(1);
+    return `<section class="dom"><h3>${num} · ${name} <span>${wt} of exam</span></h3><ul>${rows}</ul></section>`;
   }).join("");
   $("#objmap").innerHTML = map;
   renderReportBox();
@@ -121,21 +125,25 @@ function renderHome() {
 function renderReportBox() {
   const R = store.report;
   $("#reportbox").innerHTML = R
-    ? `<h2>Your score report</h2>
-       <p class="muted">${R.manual ? "Scores entered by hand" : `Read from your PDF: ${R.matched} of ${R.rows} objectives matched`}${R.date ? ", " + esc(R.date) : ""}. Stored only in this browser.</p>
-       <div class="acts wrap"><button class="ghost" id="rp-pick">Replace PDF</button><button class="ghost" id="rp-edit">Edit scores</button><button class="ghost" id="rp-clear">Remove report</button></div>`
-    : `<h2>Failed an attempt? Add your report</h2>
-       <p class="muted">Drop your Claude Certified Architect score report (PDF) here and the map aims at the objectives you missed. It is read inside your browser. Nothing is uploaded, and your name, candidate ID and photo are ignored. Only the percentage per objective is kept, on this device.</p>
+    ? `<h2>Score report</h2>
+       <p class="muted">${R.manual ? "Entered by hand" : `Read from your PDF, ${R.matched} of ${R.rows} objectives matched`}${R.date ? ", " + esc(R.date) : ""}. Stored only in this browser.</p>
+       <div class="acts"><button class="mini" id="rp-pick">Replace PDF</button><button class="mini" id="rp-edit">Edit scores</button><button class="mini" id="rp-clear">Remove</button></div>`
+    : `<h2>Score report <span class="muted" style="font:400 13px var(--font)">optional</span></h2>
+       <p class="muted">Add your score report PDF and the objectives you missed are weighted higher. It is read in your browser and never uploaded. Name, candidate ID and photo are ignored, and only the percentages are kept.</p>
        <div class="drop" id="dropzone" tabindex="0">Drop the PDF here</div>
-       <div class="acts wrap"><button class="ghost" id="rp-pick">Choose PDF</button><button class="ghost" id="rp-edit">Enter scores by hand</button></div>`;
+       <div class="acts"><button class="mini" id="rp-pick">Choose PDF</button><button class="mini" id="rp-edit">Enter scores by hand</button></div>`;
 }
 
+// "O13" is shown as "13": the letter O is hard to tell from a zero at small sizes. Screen readers still hear "O13".
+const oidTag = id => `<span class="oid"><span class="sr">O</span>${id.slice(1)}</span>`;
+const modeVal = () => ($("input[name=opt-mode]:checked") || {}).value || "mock";
 function updateTimeHint() {
-  const mode = $("#opt-mode").value, c = $("#opt-count").value;
+  const mode = modeVal(), c = $("#opt-count").value;
   const n = c === "all" ? QS.length : Math.min(+c, QS.length);
+  $("#start").textContent = mode === "mock" ? "Start mock exam" : "Start drill";
   $("#timehint").textContent = mode === "mock"
-    ? `${n} questions · ${mmss(n * SECS_PER_Q)} on the clock (2 min each, like the real exam) · answers revealed at the end`
-    : `${n} questions · stopwatch only · explanation after every answer`;
+    ? `${n} questions, ${mmss(n * SECS_PER_Q)} on the clock (2 minutes each, as on the real exam).`
+    : `${n} questions, no time limit. A stopwatch runs in the background.`;
 }
 
 // ---------- session ----------
@@ -197,16 +205,17 @@ function renderQuiz(toTop = false) {
   const need = q.ans.length;
   const opts = it.order.map((oi, pos) => {
     const sel = it.picked.includes(oi);
-    let cls = "opt" + (sel ? " sel" : "");
-    let why = "";
+    let cls = "opt" + (q.multi ? " multi" : "") + (sel ? " sel" : "");
+    let why = "", mark = pos + 1;
     if (locked) {
       const right = q.ans.includes(oi);
       cls += right ? (sel ? " right" : " right miss") : sel ? " wrong" : "";
-      const tag = right ? (sel ? "Correct · you chose this." : "Correct answer · you did not choose it.") : sel ? "Wrong · you chose this." : "Not this one.";
+      if (right) mark = "✓"; else if (sel) mark = "✕";
+      const tag = right ? (sel ? "Correct, and you chose it." : "Correct answer. You did not choose it.") : sel ? "Wrong, and you chose it." : "Not this one.";
       why = `<div class="why"><b>${tag}</b> ${fmt(q.why[oi].replace(/^Correct\.\s*/, ""))}</div>`;
     }
     return `<label class="${cls}" data-pos="${pos}"><input type="${q.multi ? "checkbox" : "radio"}" name="o" value="${oi}" ${sel ? "checked" : ""} ${locked ? "disabled" : ""}>
-      <span class="key">${pos + 1}</span><span class="otxt">${fmt(q.opts[oi])}${why}</span></label>`;
+      <span class="key" aria-hidden="true">${mark}</span><span class="otxt">${fmt(q.opts[oi])}${why}</span></label>`;
   }).join("");
 
   const nav = S.items.map((x, i) => {
@@ -217,25 +226,25 @@ function renderQuiz(toTop = false) {
   $("#quiz").innerHTML = `
     <div class="qbar">
       <div class="qpos">Question <b>${S.cur + 1}</b> of ${n}</div>
-      <div class="clock ${S.limit ? "" : "sw"}"><span class="lbl">${S.limit ? "Time left" : "Elapsed"}</span> <b id="clock">${S.limit ? mmss(S.limit - S.elapsed) : mmss(S.elapsed)}</b></div>
-      <div class="qt">This question <b id="qtime">${mmss(it.secs)}</b> <span class="muted">/ 2:00</span></div>
-      <button class="ghost" id="btn-finish">${drill ? "End session" : "Finish exam"}</button>
+      <div class="qt">This question <b id="qtime">${mmss(it.secs)}</b> / 2:00</div>
+      <div class="clock ${S.limit && S.limit - S.elapsed < S.limit * 0.15 ? "low" : ""}"><span class="lbl">${S.limit ? "Time left" : "Elapsed"}</span><b id="clock">${S.limit ? mmss(S.limit - S.elapsed) : mmss(S.elapsed)}</b></div>
+      <button id="btn-finish">${drill ? "End session" : "Finish exam"}</button>
     </div>
     <article class="qcard">
-      <div class="chips"><span class="chip">${esc(q.scen)}</span>${drill ? `<span class="chip alt">${q.obj} · ${esc(OBJ_BY[q.obj].t)}</span>` : ""}${q.multi ? `<span class="chip multi">Select ${need === 2 ? "TWO" : need} · ${it.picked.length} chosen</span>` : ""}</div>
+      <div class="eyebrow"><span class="scen">${esc(q.scen)}</span>${drill ? `<span>${q.obj} · ${esc(OBJ_BY[q.obj].t)}</span>` : ""}${q.multi ? `<span class="sel-note">Select ${need === 2 ? "two" : need} (${it.picked.length} chosen)</span>` : ""}</div>
       <div class="stem">${fmt(q.q)}</div>
-      <div class="opts" role="${q.multi ? "group" : "radiogroup"}">${opts}</div>
-      ${locked ? `<div class="rule ${isRight(it) ? "ok" : "no"}"><b>${isRight(it) ? "You got it." : "Missed."}</b> ${esc(q.rule)}</div>` : ""}
+      <div class="opts" role="${q.multi ? "group" : "radiogroup"}" aria-label="Answer options">${opts}</div>
+      ${locked ? `<div class="rule ${isRight(it) ? "ok" : "no"}"><b>${isRight(it) ? "Correct." : "Missed."}</b> ${esc(q.rule)}</div>` : ""}
       <div class="acts">
-        <button class="ghost" id="btn-prev" ${S.cur === 0 ? "disabled" : ""}>Previous</button>
-        <button class="ghost ${it.flagged ? "on" : ""}" id="btn-flag">${it.flagged ? "Unflag" : "Flag for review"}</button>
+        <button id="btn-prev" ${S.cur === 0 ? "disabled" : ""}>Previous</button>
+        <button class="ghost ${it.flagged ? "on" : ""}" id="btn-flag" aria-pressed="${it.flagged}">${it.flagged ? "Flagged" : "Flag for review"}</button>
         <span class="sp"></span>
         ${drill && !it.checked ? `<button class="primary" id="btn-check" ${it.picked.length === need ? "" : "disabled"}>Check answer${q.multi && it.picked.length !== need ? ` (pick ${need})` : ""}</button>` : ""}
-        ${S.cur < n - 1 ? `<button class="${drill && !it.checked ? "ghost" : "primary"}" id="btn-next">Next</button>` : (drill ? "" : `<button class="primary" id="btn-finish2">Review and finish</button>`)}
+        ${S.cur < n - 1 ? `<button class="${drill && !it.checked ? "" : "primary"}" id="btn-next">Next</button>` : (drill ? "" : `<button class="primary" id="btn-finish2">Review and finish</button>`)}
         ${drill && S.cur === n - 1 && it.checked ? `<button class="primary" id="btn-finish2">See results</button>` : ""}
       </div>
     </article>
-    <div class="navwrap"><div class="navtitle">Questions <span class="muted">· shortcuts: 1–5 choose, Enter next, ← → move, F flag</span></div><div class="nav">${nav}</div></div>`;
+    <div class="navwrap"><div class="navtitle">Jump to a question. Keys: 1–5 choose, Enter next, ← → move, F flag.</div><div class="nav">${nav}</div></div>`;
   window.scrollTo({ top: toTop ? 0 : y });
 }
 
@@ -281,21 +290,21 @@ function renderResults() {
   const verdict = pct >= 85 ? ["good", "Comfortably above where you need to be."] : pct >= 70 ? ["mid", "Close. Keep drilling the objectives below."] : ["bad", "Not there yet. Work the notes, then drill the weakest objectives."];
   const rows = Object.entries(r.per).sort((a, b) => a[1].c / a[1].n - b[1].c / b[1].n).map(([id, p]) => {
     const pc = Math.round(100 * p.c / p.n);
-    return `<tr><td><span class="oid">${id}</span>${esc(OBJ_BY[id].t)}</td><td class="num">${p.c}/${p.n}</td><td><div class="bar sm ${band(pc)}"><i style="width:${Math.max(pc, 2)}%"></i></div></td><td class="num">${pc}%</td></tr>`;
+    return `<tr><td>${oidTag(id)}${esc(OBJ_BY[id].t)}</td><td class="num">${p.c}/${p.n}</td><td><div class="bar sm ${band(pc)}"><i style="width:${Math.max(pc, 2)}%"></i></div></td><td class="num">${pc}%</td></tr>`;
   }).join("");
   const missed = S.items.filter(x => !isRight(x)).length;
   $("#results").innerHTML = `
-    <div class="res ${verdict[0]}">
+    <div class="score ${verdict[0]}">
       <div class="big"><b>${pct}%</b><span>${r.correct} of ${r.n} correct</span></div>
-      <div><p class="v">${verdict[1]}</p>
-      <p class="muted">${S.over ? "Time ran out and the exam was submitted. " : ""}Time used ${mmss(S.elapsed)}${S.limit ? " of " + mmss(S.limit) : ""} · average ${mmss(avg)} per question (the real exam allows 2:00).</p>
-      <p class="muted">Multi-select items are all-or-nothing here. The official score is scaled from 100 to 1,000 with a pass mark of 720, so percent correct is a guide, not a conversion. A steady 85%+ across several different mock sets is a sensible buffer before you rebook.</p></div>
+      <div class="info"><p class="v">${verdict[1]}</p>
+      <p class="muted">${S.over ? "Time ran out and the exam was submitted. " : ""}${mmss(S.elapsed)}${S.limit ? " of " + mmss(S.limit) : ""} used, ${mmss(avg)} per question on average (the real exam allows 2:00).</p></div>
     </div>
-    <div class="acts wrap"><button class="primary" id="r-review">Review every answer</button>
-      <button class="ghost" id="r-missed" ${missed ? "" : "disabled"}>Retry the ${missed} I missed</button>
-      <button class="ghost" id="r-new">New session</button></div>
+    <div class="acts"><button class="primary" id="r-review">Review every answer</button>
+      <button id="r-missed" ${missed ? "" : "disabled"}>Retry the ${missed} I missed</button>
+      <button id="r-new">New session</button></div>
     <h3>By objective</h3>
-    <div class="tablewrap"><table><thead><tr><th>Objective</th><th>Score</th><th></th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`;
+    <div class="tablewrap"><table><thead><tr><th>Objective</th><th class="num">Correct</th><th></th><th class="num">%</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <p class="fine" style="margin-top:18px">Multi-select items are all-or-nothing here. The official score is scaled from 100 to 1,000 with a pass mark of 720, so percent correct is a guide, not a conversion. A steady 85% or more across several different mocks is a sensible buffer before you rebook.</p>`;
   window.scrollTo({ top: 0 });
 }
 
@@ -305,12 +314,12 @@ function renderReview(filter = "all") {
     const q = it.q, ok = isRight(it), idx = S.items.indexOf(it) + 1;
     const rows = it.order.map(oi => {
       const right = q.ans.includes(oi), sel = it.picked.includes(oi);
-      return `<li class="${right ? "right" : sel ? "wrong" : ""}"><span class="tag">${right ? (sel ? "Correct · you chose" : "Correct · you missed it") : sel ? "Wrong · you chose" : ""}</span><div>${fmt(q.opts[oi])}<div class="why">${fmt(q.why[oi].replace(/^Correct\.\s*/, ""))}</div></div></li>`;
+      return `<li class="${right ? "right" : sel ? "wrong" : ""}">${right || sel ? `<span class="tag">${right ? (sel ? "Correct, you chose it" : "Correct, you missed it") : "Wrong, you chose it"}</span>` : ""}<div>${fmt(q.opts[oi])}<div class="why">${fmt(q.why[oi].replace(/^Correct\.\s*/, ""))}</div></div></li>`;
     }).join("");
-    return `<article class="qcard rev ${ok ? "ok" : "no"}"><div class="chips"><span class="chip ${ok ? "good" : "bad"}">${ok ? "Correct" : it.picked.length ? "Missed" : "Unanswered"}</span><span class="chip">Q${idx}</span><span class="chip">${esc(q.scen)}</span><span class="chip alt">${q.obj} · ${esc(OBJ_BY[q.obj].t)}</span><span class="chip">${mmss(it.secs)}</span>${it.flagged ? `<span class="chip flag">Flagged</span>` : ""}</div>
+    return `<article class="rev"><div class="eyebrow"><span class="verdict ${ok ? "good" : "bad"}">${ok ? "Correct" : it.picked.length ? "Missed" : "Unanswered"}</span><span>Question ${idx}</span><span class="scen">${esc(q.scen)}</span><span>${q.obj} · ${esc(OBJ_BY[q.obj].t)}</span><span>${mmss(it.secs)}</span>${it.flagged ? `<span class="verdict flag">Flagged</span>` : ""}</div>
       <div class="stem">${fmt(q.q)}</div><ul class="revopts">${rows}</ul><div class="rule ${ok ? "ok" : "no"}"><b>Rule to remember.</b> ${esc(q.rule)}</div></article>`;
   }).join("") || `<p class="muted">Nothing in this filter.</p>`;
-  $("#review").innerHTML = `<div class="acts wrap"><button class="ghost" id="rv-back">Back to results</button><span class="sp"></span>
+  $("#review").innerHTML = `<div class="acts" style="margin:0 0 20px"><button id="rv-back">Back to results</button><span class="sp"></span>
     ${["all", "missed", "flagged"].map(f => `<button class="ghost ${f === filter ? "on" : ""}" data-filter="${f}">${f[0].toUpperCase() + f.slice(1)}</button>`).join("")}</div>${body}`;
   window.scrollTo({ top: 0 });
 }
@@ -321,29 +330,30 @@ function renderProgress() {
   const answered = Object.values(store.qstats).reduce((a, s) => a + s.seen, 0), okc = Object.values(store.qstats).reduce((a, s) => a + s.ok, 0);
   const rows = OBJ.slice().sort((a, b) => (eff(a.id) ?? 50) - (eff(b.id) ?? 50)).map(o => {
     const pa = practiceAcc(o.id), r = rep(o.id);
-    return `<tr><td><span class="oid">${o.id}</span>${esc(o.t)}</td><td class="num">${r != null ? r + "%" : "–"}</td><td class="num">${pa ? pa.pct + "%" : "–"}</td><td class="num">${pa ? pa.seen : 0}</td></tr>`;
+    return `<tr><td>${oidTag(o.id)}${esc(o.t)}</td><td class="num">${r != null ? r + "%" : "–"}</td><td class="num">${pa ? pa.pct + "%" : "–"}</td><td class="num">${pa ? pa.seen : 0}</td></tr>`;
   }).join("");
   const hist = h.slice().reverse().slice(0, 12).map(x => `<tr><td>${new Date(x.t).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}</td><td>${x.mode === "mock" ? "Mock exam" : "Drill"}</td><td class="num">${x.correct}/${x.n}</td><td class="num">${Math.round(100 * x.correct / x.n)}%</td><td class="num">${mmss(x.secs)}</td></tr>`).join("");
   $("#progress").innerHTML = `
     <div class="stats"><div><b>${h.length}</b><span>sessions</span></div><div><b>${answered}</b><span>answers given</span></div><div><b>${answered ? Math.round(100 * okc / answered) + "%" : "–"}</b><span>overall accuracy</span></div></div>
     <h3>Objectives: score report vs your practice</h3>
-    <p class="muted">Your history stays in this browser only. It is a convenience, so it can be cleared by the browser.</p>
-    <div class="tablewrap"><table><thead><tr><th>Objective</th><th>Report</th><th>Practice</th><th>Answers</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <p class="fine">History stays in this browser only, so the browser can clear it.</p>
+    <div class="tablewrap"><table><thead><tr><th>Objective</th><th class="num">Report</th><th class="num">Practice</th><th class="num">Answers</th></tr></thead><tbody>${rows}</tbody></table></div>
     <h3>Recent sessions</h3>
-    ${hist ? `<div class="tablewrap"><table><thead><tr><th>When</th><th>Type</th><th>Score</th><th>%</th><th>Time</th></tr></thead><tbody>${hist}</tbody></table></div>` : `<p class="muted">No sessions yet. Run a drill to start your record.</p>`}
-    <div class="acts"><button class="ghost" id="p-reset">${window._resetArmed ? "Click again to erase history" : "Erase history"}</button></div>`;
+    ${hist ? `<div class="tablewrap"><table><thead><tr><th>When</th><th>Type</th><th class="num">Score</th><th class="num">%</th><th class="num">Time</th></tr></thead><tbody>${hist}</tbody></table></div>` : `<p class="muted">No sessions yet. Run a drill to start your record.</p>`}
+    <div class="acts"><button id="p-reset">${window._resetArmed ? "Click again to erase history" : "Erase history"}</button></div>`;
 }
 
 // ---------- views / wiring ----------
 function showView(v) {
   ["home", "quiz", "results", "review"].forEach(id => { $("#" + id).hidden = id !== v; });
   $("#tabs").hidden = v !== "home" && v !== "tabs";
+  $("#masthead").hidden = v === "quiz";
 }
 function showTab(t) {
   $$(".tabbtn").forEach(b => { const on = b.dataset.tab === t; b.setAttribute("aria-selected", on); b.classList.toggle("on", on); });
   ["home", "notes", "progress"].forEach(id => { $("#" + id).hidden = id !== t; });
   ["quiz", "results", "review"].forEach(id => { $("#" + id).hidden = true; });
-  $("#tabs").hidden = false;
+  $("#tabs").hidden = false; $("#masthead").hidden = false;
   if (t === "progress") renderProgress();
   if (t === "home") renderHome();
   try { history.replaceState(null, "", "#" + (t === "home" ? "practice" : t)); } catch (e) { /* sandboxed frame */ }
@@ -388,7 +398,7 @@ async function importReport(file) {
 }
 function editScores() {
   const rows = [1, 2, 3, 4, 5].map(d => `<h4>${DOMAINS[d]}</h4>` + OBJ.filter(o => o.d === d).map(o =>
-    `<div class="es"><label for="es-${o.id}"><span class="oid">${o.id}</span>${esc(o.t)}</label><input id="es-${o.id}" type="number" min="0" max="100" inputmode="numeric" placeholder="–" value="${rep(o.id) ?? ""}"></div>`).join("")).join("");
+    `<div class="es"><label for="es-${o.id}">${oidTag(o.id)}${esc(o.t)}</label><input id="es-${o.id}" type="number" min="0" max="100" inputmode="numeric" placeholder="–" value="${rep(o.id) ?? ""}"></div>`).join("")).join("");
   $("#modal").innerHTML = `<div class="dlg wide" role="dialog" aria-modal="true" aria-labelledby="es-title"><h3 id="es-title">Percent correct per objective</h3>
     <p class="muted">Copy the numbers from your score report. Leave blank if an objective was not on your report.</p><div class="esbody">${rows}</div>
     <div class="acts"><button class="ghost" id="es-cancel">Cancel</button><span class="sp"></span><button class="primary" id="es-save">Save</button></div></div>`;
@@ -415,7 +425,7 @@ document.addEventListener("click", e => {
   if (b.id === "rp-clear") { store.report = null; save(); renderHome(); return toast("Report removed. Back to a fresh start."); }
   if (b.id === "es-cancel") { $("#modal").hidden = true; return; }
   if (b.id === "es-save") return saveScores();
-  if (b.id === "start") return start({ mode: $("#opt-mode").value, count: $("#opt-count").value, focus: $("#opt-focus").value, dom: $("#opt-dom").value });
+  if (b.id === "start") return start({ mode: modeVal(), count: $("#opt-count").value, focus: $("#opt-focus").value, dom: $("#opt-dom").value });
   if (!S) { if (b.id === "p-reset") { if (window._resetArmed) { store = { history: [], qstats: {}, report: store.report }; save(); window._resetArmed = false; toast("History erased."); } else window._resetArmed = true; renderProgress(); } return; }
   if (b.dataset.go !== undefined) return go(+b.dataset.go);
   if (b.dataset.filter) return renderReview(b.dataset.filter);
