@@ -339,8 +339,23 @@ function showTab(t) {
   $("#tabs").hidden = false; $("#masthead").hidden = false;
   if (t === "progress") renderProgress();
   if (t === "home") renderHome();
+  if (t === "notes") loadNotes();
   setHash(EX.id + "/" + (t === "home" ? "practice" : t));
   window.scrollTo({ top: 0 });
+}
+// CCAR-F's notes are inline in index.html. The other exams load notes/<id>.html on first use.
+let NOTES_INLINE = null; const NOTES_CACHE = {};
+async function loadNotes() {
+  const el = $("#notes"), id = EX.id;
+  if (NOTES_INLINE === null) NOTES_INLINE = el.innerHTML;
+  if (id === "ccar-f") { el.innerHTML = NOTES_INLINE; return; }
+  if (NOTES_CACHE[id]) { el.innerHTML = NOTES_CACHE[id]; return; }
+  el.innerHTML = `<p class="muted">Loading notes…</p>`;
+  try {
+    const r = await fetch(`notes/${id}.html`); if (!r.ok) throw new Error(r.status);
+    NOTES_CACHE[id] = await r.text();
+    if (EX.id === id) el.innerHTML = NOTES_CACHE[id];
+  } catch (e) { if (EX.id === id) el.innerHTML = `<p class="muted">Could not load the study notes (${esc(e.message || e)}).</p>`; }
 }
 function setHash(h) { try { history.replaceState(null, "", "#" + h); } catch (e) { /* sandboxed frame */ } }
 
@@ -431,7 +446,7 @@ async function importReport(file) {
   if (!file) return;
   toast("Reading your report…");
   try {
-    const r = window.CCARReport.parseReport(await readPdfText(file));
+    const r = window.CCARReport.parseReport(await readPdfText(file), OBJ);
     if (r.matched < 3) { toast("No objective scores found in that file. Try “Enter scores by hand”."); return; }
     store.report = { scores: r.scores, yourScore: r.yourScore, passScore: r.passScore, date: r.date, matched: r.matched, rows: r.rows, manual: false };
     save(); renderHome(); toast(`Matched ${r.matched} of ${r.rows} objectives from your report.`);
@@ -443,7 +458,7 @@ function editScores() {
   $("#modal").innerHTML = `<div class="dlg wide" role="dialog" aria-modal="true" aria-labelledby="es-title"><h3 id="es-title">Percent correct per objective</h3>
     <p class="muted">Copy the numbers from your score report. Leave blank if an objective was not on your report.</p><div class="esbody">${rows}</div>
     <div class="acts"><button class="ghost" id="es-cancel">Cancel</button><span class="sp"></span><button class="primary" id="es-save">Save</button></div></div>`;
-  $("#modal").hidden = false; $("#es-O1").focus();
+  $("#modal").hidden = false; $("#es-" + OBJ[0].id).focus();
 }
 function saveScores() {
   const scores = {};

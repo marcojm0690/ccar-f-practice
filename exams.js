@@ -62,7 +62,7 @@
       id: "ccar-p", code: "CCAR-P", name: "Architect – Professional", level: "Professional", track: "Architect",
       blurb: "Design, evaluate and govern production Claude solutions: deployment surfaces, evaluation, risk, compliance and stakeholder communication.",
       items: 70, scored: 60, minutes: 120, pass: 720, fullLen: 70, secsPerQ: Math.round(7200 / 70),
-      hasReport: false, hasNotes: false, bank: "questions/ccar-p.json",
+      hasReport: true, hasNotes: true, bank: "questions/ccar-p.json",
       guide: "https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946420/Claude_Certified_Architect_-_Professional_Exam_Guide_Updated_Dec_7.pdf",
       domains: {
         1: { n: "Solution Design and Architecture", w: 18 },
@@ -87,7 +87,7 @@
       id: "ccdv-f", code: "CCDV-F", name: "Developer – Foundations", level: "Foundations", track: "Developer",
       blurb: "Build and ship Claude-powered apps: Messages API, Agent SDK, Claude Code, tools and MCP, prompts, evals and security.",
       items: 70, scored: 60, minutes: 120, pass: 720, fullLen: 70, secsPerQ: Math.round(7200 / 70),
-      hasReport: false, hasNotes: false, bank: "questions/ccdv-f.json",
+      hasReport: true, hasNotes: true, bank: "questions/ccdv-f.json",
       guide: "https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946771/Claude_Certified_Developer_-_Foundations_Exam_Guide_Updated_Dec_7.pdf",
       domains: {
         1: { n: "Agents and Workflows", w: 17 },
@@ -114,7 +114,7 @@
       id: "ccdv-p", code: "CCDV-P", name: "Developer – Professional", level: "Professional", track: "Developer",
       blurb: "Operate Claude systems at scale: observability, incident response, evaluation engineering, cost and latency, runtime security, and agent fleets.",
       items: 70, scored: 60, minutes: 120, pass: 720, fullLen: 70, secsPerQ: Math.round(7200 / 70),
-      hasReport: false, hasNotes: false, bank: "questions/ccdv-p.json",
+      hasReport: true, hasNotes: true, bank: "questions/ccdv-p.json",
       guide: "https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794947325/Claude_Certified_Developer-Professional_Exam_Guide.pdf",
       domains: {
         1: { n: "Advanced Agent Architecture and Orchestration", w: 17 },

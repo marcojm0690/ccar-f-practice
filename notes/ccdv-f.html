@@ -1,0 +1,68 @@
+<p class="muted">Written around the objectives where the tempting answer is the wrong one. Each block ends with the trap to avoid. Original summaries, not exam content.</p>
+
+<details open><summary>The pattern behind most misses</summary><div class="body">
+  <p>The developer exam rewards <b>choosing the mechanism that actually guarantees the outcome</b> and <b>fixing the cause, not the symptom</b>. If something must always happen, put it in code, a hook, a schema or a permission. If something merely should be likely, a prompt change is fine.</p>
+  <div class="callout"><b>Decision filter.</b> (1) Does this guarantee it, or only make it likelier? (2) Does it fix the cause? (3) Is it proportionate? (4) Would a test tell me it works?</div>
+  <div class="trap"><b>Trap.</b> Retrying, adding "be careful" to a prompt, or switching models before looking at what actually happened in the request.</div>
+  <p><b>Suggested order.</b> Day 1: Messages API mechanics, stop reasons, tool loop, resilience (2.x, 1.x). Day 2: prompts, context, structured output, grounding (6.x). Day 3: tools and MCP (8.x), security (7.x). Day 4: models, cost and caching (5.x), evals and debugging (4.x). Day 5: Claude Code (3.x), then two timed mocks.</p>
+</div></details>
+
+<details><summary>1 · Messages API mechanics and resilience (2.1, 2.4, 5.1)</summary><div class="body">
+  <ul>
+    <li>The API is stateless: send the whole relevant history on every call. An assistant turn with a tool_use must be followed by a user turn with the matching tool_result.</li>
+    <li>Input tokens plus the output budget must fit in the context window.</li>
+    <li>Handle by <code>stop_reason</code>: <code>tool_use</code> means run the tool and continue, <code>end_turn</code> means done, <code>max_tokens</code> means truncated (raise the limit or continue), refusals need application logic.</li>
+    <li>Retry only transient errors (429, overloaded, timeouts) with exponential backoff and jitter. Do not retry 400-class errors. Fix them.</li>
+    <li>Stream long responses to show the first tokens quickly. Outputs are non-deterministic, so test properties, not exact strings.</li>
+  </ul>
+  <div class="trap"><b>Trap.</b> Retrying everything, or treating a truncated response as a finished one.</div>
+</div></details>
+
+<details><summary>2 · Agents, the loop and hooks (1.1 to 1.3)</summary><div class="body">
+  <ul>
+    <li>Use a workflow for fixed steps and an agent when the path depends on what is found. Do not add agents where a pipeline suffices.</li>
+    <li>In an agent loop, tool errors go back to the model as structured, actionable errors. Add an iteration cap and a repeated-call guard.</li>
+    <li>Hooks run in the harness regardless of what the model wants. Use them for must-happen rules: blocking an action before it runs, or formatting and testing after.</li>
+    <li>Diagnose a misbehaving agent from its trace: wrong tool chosen (descriptions), looping (error messages), forgetting (context), ignoring a rule (needs enforcement).</li>
+  </ul>
+  <div class="trap"><b>Trap.</b> Fixing an enforcement problem with prompt wording.</div>
+</div></details>
+
+<details><summary>3 · Prompts, context, structured output and grounding (6.1 to 6.4)</summary><div class="body">
+  <ul>
+    <li><b>Placement:</b> stable rules in the system prompt, per-request data in the user turn, untrusted text clearly delimited and sanitised.</li>
+    <li><b>Long sessions:</b> prune stale tool output, compact with the goal and decisions kept, push verbose exploration into subagents, and start fresh when the task changes.</li>
+    <li><b>Structured output:</b> use a tool with an input schema or structured outputs. Validate the result anyway, because a schema ensures structure and not correctness. Make fields nullable when data can be absent.</li>
+    <li><b>Grounding:</b> supply identified sources, ask for quotes and citations, and define a "not found" answer. Full-context with caching for small corpora, retrieval for large ones.</li>
+  </ul>
+  <div class="trap"><b>Trap.</b> A required field for data that may not exist. It invites invented values.</div>
+</div></details>
+
+<details><summary>4 · Tools and MCP (8.1 to 8.3)</summary><div class="body">
+  <ul>
+    <li>Tool descriptions drive selection: state purpose, inputs, examples and when to use this tool instead of a similar one.</li>
+    <li>Shape tool responses: return the fields the next step needs, not the whole record, and keep sensitive data away from the model.</li>
+    <li>MCP primitives: tools do things, resources expose readable context, prompts are reusable templates. Local single-user servers use stdio, shared ones use HTTP with authentication.</li>
+    <li>Choose the mechanism: MCP for a shared integration, a custom tool for one app, a built-in tool when it fits, a Skill for an occasional procedure with resources, CLAUDE.md for standing guidance.</li>
+  </ul>
+  <div class="trap"><b>Trap.</b> Building a server or custom tool where a built-in capability or a Skill already fits.</div>
+</div></details>
+
+<details><summary>5 · Security (7.1 to 7.3)</summary><div class="body">
+  <ul>
+    <li>Treat all content the model reads as data. Layer defences: least-capability tools, scope enforced in the tool, confirmation on sensitive actions, output checks.</li>
+    <li>Never put secrets in prompts. Assume prompt content can be revealed.</li>
+    <li>Must-never rules go in permissions deny rules and hooks, and in least-privilege credentials such as a read-only database role.</li>
+    <li>Never embed API keys in client apps. Use a server-side proxy, workspace-scoped keys, separate environments and rotation. A leaked key is revoked first and investigated afterwards.</li>
+  </ul>
+  <div class="trap"><b>Trap.</b> A prompt line like "never reveal the key" as the control.</div>
+</div></details>
+
+<details><summary>6 · Models, cost, evals and Claude Code (5.2, 5.3, 4.1, 4.2, 3.x)</summary><div class="body">
+  <ul>
+    <li>Pick the smallest tier that clears the quality bar within latency limits, and plan a model change as a release with regression evals and rollback.</li>
+    <li>Find the dominant cost driver in usage data first. Cache stable prefixes (move the breakpoint forward for growing chats), batch deferrable work at the discounted price, constrain verbose output.</li>
+    <li>Build evals from representative and failing cases, grade with objective checks where possible, and run them on every change.</li>
+    <li>Claude Code: use plan mode for large or unclear changes, direct execution for small ones. Put project guidance in CLAUDE.md, enforcement in settings, reusable procedures in commands or skills.</li>
+  </ul>
+</div></details>

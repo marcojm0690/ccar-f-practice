@@ -11,8 +11,8 @@ Timed mock exams and drills for four Claude certification exams: **Architect –
 - **Drill**: instant explanation for every option after each answer, plus a one-line rule to remember.
 - **Randomised**: question order and option order change on every run. Some items are multiple-response ("Select TWO"), as on the exam.
 - **Starts fresh**: a new visitor sees an unscored objective map. It fills in from practice, and "Focus on my weak spots" follows it.
-- **Already failed an attempt?** (CCAR-F only) Drop your score report PDF on the page, or type the percentages in. The map then starts from your report and the weighted sessions aim at your weakest objectives.
-- **Study notes** (CCAR-F only) for the objectives people most often miss, with config examples (hooks, permissions, `.mcp.json`, an agentic loop in TypeScript).
+- **Already failed an attempt?** Drop your score report PDF on the page, or type the percentages in. The CCAR-F parser was built against a real report. For the other exams it matches rows by objective title, so check the "matched N of M" count and fix anything by hand. The map then starts from your report and the weighted sessions aim at your weakest objectives.
+- **Study notes** for every exam: the objectives people most often miss, each ending in the trap to avoid. CCAR-F's include config examples (hooks, permissions, `.mcp.json`, an agentic loop in TypeScript). The other exams' notes live in `notes/<exam>.html`.
 - **Progress tab** comparing the report with live practice accuracy.
 
 ## Privacy
@@ -36,6 +36,7 @@ Any static host works. For GitHub Pages: Settings, Pages, deploy from the `main`
 | `app.js` | Exam routing, sessions, timer, scoring, review, progress, report import |
 | `exams.js` | Exam registry: code, domains and weights, objectives, timing, pass mark |
 | `report.js` | Score-report parser (pure functions, unit tested) |
+| `notes/<exam>.html` | Study notes for CCAR-P, CCDV-F and CCDV-P (CCAR-F's are inline in `index.html`) |
 | `questions/<exam>.json` | One question bank per exam, one question per line |
 | `test/` | Parser tests and validation of every question bank against the registry (each objective needs at least 2 questions) |
 
@@ -55,4 +56,4 @@ Write scenario-based items where the tempting answer is probabilistic and the ri
 
 ## Sources
 
-Objectives, domain weights and exam facts come from the official Anthropic Partner Academy exam guides for each exam. CCAR-F is the only exam with a score-report import and study notes; the others have the objective map, drills and mocks.
+Objectives, domain weights and exam facts come from the official Anthropic Partner Academy exam guides for each exam. 

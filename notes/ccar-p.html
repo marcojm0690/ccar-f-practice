@@ -1,0 +1,87 @@
+<p class="muted">Written around the objectives where the tempting answer is the wrong one. Each block ends with the trap to avoid. Original summaries, not exam content.</p>
+
+<details open><summary>The pattern behind most misses</summary><div class="body">
+  <p>The Professional architect exam rewards <b>diagnosis before design</b>. Most items describe a system that already exists and is underperforming, risky or mis-scoped. The best answer names the <em>binding constraint</em> and changes the smallest thing that relieves it.</p>
+  <div class="callout"><b>Decision filter.</b> (1) What is the constraint that actually binds: accuracy, latency, cost, risk or capability? (2) Does the option move that constraint, or an adjacent one? (3) Is it enforced by the architecture, or only requested of the model? (4) Can you evidence it, with an eval, a trace or a metric, before shipping?</div>
+  <div class="trap"><b>Trap.</b> Reaching for a bigger model, a multi-agent redesign or a longer prompt as the first move. These are usually expensive ways to avoid finding the cause.</div>
+  <p><b>Suggested order.</b> Day 1: architecture pattern, decomposition, deployment surface (1.1 to 1.6). Day 2: integration, least privilege, retrieval, reliability (3.x). Day 3: evals, judges, experiments, migration (4.x). Day 4: guardrails, injection, risk ranking, human checkpoints, bias (5.x). Day 5: models and context (2.x), stakeholder and handoff topics (6.x, 7.x), then two timed mocks.</p>
+</div></details>
+
+<details><summary>1 · Choosing the pattern, and delegating (1.1 to 1.5)</summary><div class="body">
+  <table><thead><tr><th>Situation</th><th>Pattern</th></tr></thead><tbody>
+    <tr><td>Fixed steps, known order, each step simple</td><td>A workflow or prompt chain. No agent needed.</td></tr>
+    <tr><td>Open-ended, steps depend on what is found</td><td>A single agent with tools.</td></tr>
+    <tr><td>Independent subtasks, or verbose exploration that would flood one context</td><td>Orchestrator with subagents that return summaries.</td></tr>
+    <tr><td>Deferrable bulk work with no one waiting</td><td>Batch processing.</td></tr>
+  </tbody></table>
+  <ul>
+    <li>Delegate to Claude what is high-volume, well specified and checkable. Keep with humans what needs accountability, judgement on novel cases, or authority that cannot be delegated.</li>
+    <li>Evaluate an architecture end to end: where can it fail silently, which step has no check, which step has no owner.</li>
+    <li>Decide by value: build the capability that moves the business metric, and drop sophistication that does not.</li>
+  </ul>
+  <div class="trap"><b>Trap.</b> Choosing multi-agent because the task feels big. Size is not the criterion. Parallelism, isolation and specialisation are.</div>
+</div></details>
+
+<details><summary>2 · Deployment surface and runtime (1.6, 7.2)</summary><div class="body">
+  <ul>
+    <li>Match the surface to who uses it and what it must touch: the Messages API for products you control, the Agent SDK when you want the Claude Code agent loop inside your own application, Claude Code for developer workflows, and managed hosting when you do not want to run the agent runtime yourself.</li>
+    <li>Ask what the runtime must provide: sandboxed execution, file access, long runs, session persistence, permissions.</li>
+    <li>Team-wide behaviour belongs in committed or managed configuration, not in personal settings.</li>
+  </ul>
+  <div class="trap"><b>Trap.</b> Building a custom agent runtime when an existing one already provides the loop, tools and permissions you need.</div>
+</div></details>
+
+<details><summary>3 · Integration: least privilege, auth, MCP and retrieval (3.1 to 3.8)</summary><div class="body">
+  <ul>
+    <li><b>Least privilege:</b> give each agent only the tools and the data scope its task needs, enforced in the tool or the credential, not in the prompt.</li>
+    <li><b>Auth posture:</b> act on behalf of the end user with delegated, scoped credentials. A single shared powerful service account makes every user as privileged as the agent and destroys attribution.</li>
+    <li><b>Connection mechanism:</b> an MCP server for a capability many clients will share, a direct API call for a simple one-client need, a handoff for what needs a human or another system's workflow.</li>
+    <li><b>Progressive discovery:</b> load tool or document detail when needed, rather than putting everything in context up front.</li>
+    <li><b>Retrieval:</b> small stable corpora can be loaded whole with caching. Large or changing ones need retrieval, and retrieval quality should be evaluated on its own.</li>
+    <li><b>Reliability:</b> retries with backoff for transient errors only, timeouts, idempotency for side effects, circuit breaking, graceful degradation.</li>
+  </ul>
+  <div class="trap"><b>Trap.</b> Relieving the wrong performance constraint. If latency binds, a bigger model hurts. If accuracy binds, caching does not help.</div>
+</div></details>
+
+<details><summary>4 · Evaluation and optimisation (4.1 to 4.7)</summary><div class="body">
+  <ul>
+    <li><b>Coverage gaps:</b> an eval set that mirrors only the easy, common cases tells you little. Add edge cases, past failures and adversarial inputs, derived from the real business process.</li>
+    <li><b>LLM-as-judge:</b> write a rubric with concrete criteria, calibrate against human labels, control for position and length bias, and track agreement.</li>
+    <li><b>Experimental design:</b> change one variable at a time, use the same held-out set, and compare per category, not just on the average.</li>
+    <li><b>Root cause from traces:</b> compare failing and passing runs before editing anything.</li>
+    <li><b>Migration:</b> treat a model version change as a release: run the regression suite, fix prompts where it regresses, roll out in stages, keep the old version available.</li>
+  </ul>
+  <div class="trap"><b>Trap.</b> Judging a change by an overall score that hides a regression in the category that matters most.</div>
+</div></details>
+
+<details><summary>5 · Guardrails, injection, risk and bias (5.1 to 5.6)</summary><div class="body">
+  <ul>
+    <li><b>Placement:</b> put controls where they are enforceable: input handling, tool permissions, output checks and policy layers in code. Prompt text alone is advisory.</li>
+    <li><b>Injection surface:</b> any untrusted content the agent reads is a channel. The dangerous combination is private data, untrusted content and a way to send data out. Remove one, and gate the rest.</li>
+    <li><b>Risk ranking:</b> weigh likelihood against impact and detectability, then spend on the highest-impact, least-detectable risks first.</li>
+    <li><b>Human-in-the-loop:</b> put checkpoints before irreversible or high-stakes actions, and design them so a reviewer has the context to decide.</li>
+    <li><b>Compliance:</b> favour architectural controls such as data residency, retention, access control and audit logs over policy statements.</li>
+    <li><b>Bias:</b> locate the source first (training data, prompt, retrieval, evaluation set) before choosing a mitigation, and measure results across groups.</li>
+  </ul>
+  <div class="trap"><b>Trap.</b> Adding a prompt instruction as the guardrail. If the rule must hold, it needs code.</div>
+</div></details>
+
+<details><summary>6 · Models, prompts and context (2.1 to 2.6)</summary><div class="body">
+  <ul>
+    <li>Choose the cheapest tier that clears the quality bar within the latency limit, and say which constraint rules out the others.</li>
+    <li>Diagnose a failing system prompt by pairing each failure with a missing or conflicting instruction, then revise and regression-test.</li>
+    <li>Pick a prompting technique for the gap: examples for format and style, structured tags for separation, step-by-step reasoning for multi-step problems.</li>
+    <li>Place cache breakpoints after stable content and before content that changes. Order matters: stable first.</li>
+    <li>Match reasoning effort to difficulty, and manage context over a long session with pruning, compaction and fresh starts.</li>
+  </ul>
+</div></details>
+
+<details><summary>7 · Stakeholders, handoff and accountability (6.x, 7.3)</summary><div class="body">
+  <ul>
+    <li><b>Requirements and SLAs:</b> do not promise what the technology cannot guarantee, such as zero errors or fixed accuracy on open-ended tasks. Reframe as measurable targets with a stated error budget and a fallback.</li>
+    <li><b>Architecture decision records:</b> record the context, the options considered, the decision, and the consequences, so later teams understand why.</li>
+    <li><b>Handoff:</b> a complete operational handoff covers runbooks, monitoring and alerts, evals, ownership, escalation paths and known limits.</li>
+    <li><b>AI-generated code:</b> a named human remains accountable. Reviews, tests and standards apply to it as to any code.</li>
+  </ul>
+  <div class="trap"><b>Trap.</b> Agreeing to a requirement that cannot be met and planning to "improve the prompt" later.</div>
+</div></details>

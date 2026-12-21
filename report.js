@@ -41,16 +41,30 @@
   const norm = s => String(s).toLowerCase().replace(/[^a-z0-9_]+/g, " ").replace(/\s+/g, " ").trim();
   const SIG = Object.fromEntries(Object.entries(SIGNATURES).map(([k, v]) => [k, v.map(norm)]));
 
-  function score(segment, id) {
+  // Exams without hand-written signatures (everything but CCAR-F) match on the words of each objective title.
+  const STOP = new Set(["and", "with", "for", "the", "from", "that", "into", "across", "scale"]);
+  function derive(objectives) {
+    const sig = {};
+    for (const o of objectives || []) {
+      if (SIGNATURES[o.id]) continue;
+      sig[o.id] = { words: true, terms: [...new Set(norm(o.t).split(" ").filter(w => w.length >= 4 && !STOP.has(w)))] };
+    }
+    return sig;
+  }
+  function score(segment, id, sigs) {
     const t = " " + norm(segment) + " ";
+    const d = sigs[id];
     let n = 0;
+    if (d) { for (const term of d.terms) if (t.includes(" " + term + " ")) n++; return n; }
     for (const term of SIG[id]) if (t.includes(" " + term + " ") || t.includes(term)) n++;
     return n;
   }
 
   // Pair every text segment with a percentage, trying "percent follows its text" and
   // "percent precedes its text", and keep whichever pairing explains the text better.
-  function parseReport(rawText) {
+  function parseReport(rawText, objectives) {
+    const extra = derive(objectives);
+    const ids = objectives && objectives.length ? objectives.map(o => o.id) : Object.keys(SIG);
     const text = String(rawText).replace(/\u00a0/g, " ");
     const pct = [], seg = [];
     let last = 0, m; const re = /(\d{1,3})\s*%/g;
@@ -62,7 +76,7 @@
 
     function assign(pairs) {
       const cand = [];
-      pairs.forEach(([s, p], i) => { for (const id of Object.keys(SIG)) { const sc = score(s, id); if (sc >= 2) cand.push({ id, p, sc, i }); } });
+      pairs.forEach(([s, p], i) => { for (const id of ids) { const sc = score(s, id, extra); if (sc >= 2) cand.push({ id, p, sc, i }); } });
       cand.sort((a, b) => b.sc - a.sc);
       const usedId = new Set(), usedRow = new Set(), out = {}; let total = 0;
       for (const c of cand) { if (usedId.has(c.id) || usedRow.has(c.i)) continue; usedId.add(c.id); usedRow.add(c.i); out[c.id] = c.p; total += c.sc; }

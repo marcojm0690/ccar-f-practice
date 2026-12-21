@@ -1,0 +1,74 @@
+<p class="muted">Written around the objectives where the tempting answer is the wrong one. Each block ends with the trap to avoid. Original summaries, not exam content.</p>
+
+<details open><summary>The pattern behind most misses</summary><div class="body">
+  <p>The Professional developer exam is about <b>operating Claude systems at scale</b>. Items start from a symptom in production, such as rising cost, intermittent wrong answers, an outage or a risk finding. The best answer measures first, mitigates safely, and leaves behind a test, a metric or a control.</p>
+  <div class="callout"><b>Decision filter.</b> (1) Is there evidence, such as a trace, a metric or an eval, or is this a guess? (2) Does it mitigate now, or only investigate? (3) Is it enforced by the system, or by a prompt? (4) Will it stop the same failure recurring?</div>
+  <div class="trap"><b>Trap.</b> Changing several things at once, or fixing the incident without adding the detection and test that would have caught it.</div>
+  <p><b>Suggested order.</b> Day 1: observability and diagnosis (3.x, 4.x). Day 2: evaluation engineering (5.x). Day 3: reliability, scale and MCP change management (2.x). Day 4: orchestration, state and memory (1.x), cost and latency (6.x). Day 5: security (7.x), agent fleets (8.x), then two timed mocks.</p>
+</div></details>
+
+<details><summary>1 · Orchestration, durable state and memory (1.1 to 1.4)</summary><div class="body">
+  <ul>
+    <li>Subagents return structured results with status and errors, and the orchestrator reports incomplete coverage explicitly. Summaries and artifact references go back, not transcripts.</li>
+    <li>Long workflows checkpoint state and make side effects idempotent, so a crash or a multi-day approval wait resumes without duplicating actions.</li>
+    <li>The simplest architecture that meets the requirement wins: a batch job for independent latency-tolerant items, a single agent for sequential work that fits in one context.</li>
+    <li>Memory needs retrieval, provenance and expiry. Notes written outside the context window keep long tasks focused.</li>
+  </ul>
+  <div class="trap"><b>Trap.</b> Adding agents because the job is big. Add them for parallelism, isolation or specialisation.</div>
+</div></details>
+
+<details><summary>2 · Reliability, scale and production MCP (2.1 to 2.4)</summary><div class="body">
+  <ul>
+    <li>Distinguish failures: 429 and overloaded errors get backoff with jitter and honour retry-after, 400s get fixed, refusals and <code>max_tokens</code> stops get handled by logic, not retried.</li>
+    <li>For spikes, request capacity early, bound concurrency, prioritise interactive traffic and move deferrable work to batch. Desynchronise retries.</li>
+    <li>Evolve shared MCP tools compatibly: optional parameters with defaults, old fields kept through a deprecation window, contract tests, a canary and a fast rollback.</li>
+    <li>When retrieval-based answers are wrong, check whether the right content was retrieved before blaming generation. Keep indexes fresh with versions and incremental updates.</li>
+  </ul>
+  <div class="trap"><b>Trap.</b> Retrying every error, or upgrading the model when the relevant document was never retrieved.</div>
+</div></details>
+
+<details><summary>3 · Observability and diagnosis (3.1 to 3.3, 4.1, 4.2)</summary><div class="body">
+  <ul>
+    <li>Trace every run as spans for model and tool calls, with token counts, latency, model and prompt versions, outcome, and a correlation id. Redact sensitive data and limit retention.</li>
+    <li>Alert on user-facing SLOs and error-budget burn, not on every error. Monitor quality directly, because quality can degrade while latency and error rates look normal.</li>
+    <li>At scale, segment and sample traces: group by tenant, feature, model and outcome to find where a cost or quality anomaly concentrates.</li>
+    <li>Diagnose by comparing failing and passing runs. Give tools actionable errors and loop guards.</li>
+    <li>In an incident, mitigate first (roll back a likely cause), then investigate, then run a blameless review that yields a regression eval, detection and tracked actions.</li>
+  </ul>
+</div></details>
+
+<details><summary>4 · Evaluation engineering (5.1 to 5.3)</summary><div class="body">
+  <ul>
+    <li>Eval sets need representative production cases, edge cases and past failures, with a held-out split. Gate releases in CI by per-category comparison.</li>
+    <li>Judge models must be calibrated against human labels, with agreement measured. Randomise order, control for length, and sharpen the rubric.</li>
+    <li>Measure quality online with sampled grading and outcome signals such as acceptance, retention and test results. Alert on drift.</li>
+  </ul>
+  <div class="trap"><b>Trap.</b> Trusting a judge, or an offline score, that nobody has validated against real outcomes.</div>
+</div></details>
+
+<details><summary>5 · Cost and latency (6.1, 6.2)</summary><div class="body">
+  <ul>
+    <li>Tie each optimisation to a measured driver: cache repeated prefixes (and check the hit rate against write cost), route simple requests to smaller tiers, batch deferrable work, constrain output when output dominates.</li>
+    <li>For perceived latency, stream. For real latency, run independent tool calls in parallel, trim input and choose a faster tier where quality allows.</li>
+  </ul>
+  <div class="trap"><b>Trap.</b> Assuming caching always pays. With sparse traffic the cache can expire before the next request.</div>
+</div></details>
+
+<details><summary>6 · Runtime security (7.1 to 7.3)</summary><div class="body">
+  <ul>
+    <li>Hard business limits, such as a refund ceiling, are enforced in the tool or a policy layer, with human approval routing above the limit.</li>
+    <li>Red-team continuously, including indirect injection through retrieved content, and verify that controls hold, not merely that the model refuses.</li>
+    <li>Avoid the trifecta of private data, untrusted content and an outbound channel. Break at least one leg.</li>
+    <li>Give each agent its own identity, use delegated and scoped credentials, vault and rotate secrets, and keep immutable, attributable audit logs.</li>
+  </ul>
+</div></details>
+
+<details><summary>7 · Agent fleets for software delivery (8.1 to 8.4)</summary><div class="body">
+  <ul>
+    <li>Parallel coding agents get separate worktrees or branches and independent, testable units of work. Integrate through review.</li>
+    <li>Roll out AI code review in shadow mode, measure precision against human review, tune, then enable gradually. Verify agent-written work with independent checks and targeted human review.</li>
+    <li>Unattended or event-driven agents run with least privilege, a human merge gate, hard limits on turns, runtime and spend, and logging.</li>
+    <li>Organisation-wide rules go in managed settings with deny rules and hooks that local settings cannot override, with repositories layering their own files on top.</li>
+  </ul>
+  <div class="trap"><b>Trap.</b> Letting an agent grade or merge its own work.</div>
+</div></details>

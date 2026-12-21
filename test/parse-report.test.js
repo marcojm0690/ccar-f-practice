@@ -52,3 +52,10 @@ test("unrelated text yields no matches", () => {
 test("every objective has matching keys", () => {
   assert.strictEqual(Object.keys(SIGNATURES).length, 29);
 });
+
+test("derived title signatures match objectives of other exams", () => {
+  const { parseReport } = require("../report.js");
+  const objs = [{ id: "3.1", t: "Telemetry and instrumentation" }, { id: "3.2", t: "Production monitoring and alerting" }, { id: "6.2", t: "Latency engineering" }];
+  const r = parseReport("Telemetry and instrumentation of agents 80% Production monitoring and alerting design 55% Latency engineering for chat 90%", objs);
+  assert.deepEqual(r.scores, { "3.1": 80, "3.2": 55, "6.2": 90 });
+});
