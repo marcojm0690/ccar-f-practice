@@ -1,17 +1,18 @@
-# CCAR-F practice
+# Claude certification practice
 
-Timed mock exams, drills and study notes for the **Claude Certified Architect – Foundations** exam. Everything runs in the browser: no server, no account, no build step.
+Timed mock exams and drills for four Claude certification exams: **Architect – Foundations (CCAR-F)**, **Architect – Professional (CCAR-P)**, **Developer – Foundations (CCDV-F)** and **Developer – Professional (CCDV-P)**. Pick an exam from the card screen first; each one keeps its own progress. Everything runs in the browser: no server, no account, no build step.
 
-> Unofficial. Not affiliated with or endorsed by Anthropic. All 77 questions are original, written from the public exam guide. They are not real exam questions. Please do not add real exam content: candidates agree not to disclose it.
+> Unofficial. Not affiliated with or endorsed by Anthropic. All questions (CCAR-F 120, CCAR-P 78, CCDV-F 72, CCDV-P 50) are original, written from the public exam guides. They are not real exam questions. Please do not add real exam content: candidates agree not to disclose it.
 
 ## What it does
 
-- **Mock exam**: random questions, a 2-minutes-per-question countdown (the real exam gives 120 minutes for 60 items), answers shown at the end.
+- **Exam picker**: cards for each exam, with question counts, items, minutes, pass mark and your progress.
+- **Mock exam**: random questions and a countdown paced like the real exam (120 minutes for 60 or 70 items), answers shown at the end.
 - **Drill**: instant explanation for every option after each answer, plus a one-line rule to remember.
 - **Randomised**: question order and option order change on every run. Some items are multiple-response ("Select TWO"), as on the exam.
 - **Starts fresh**: a new visitor sees an unscored objective map. It fills in from practice, and "Focus on my weak spots" follows it.
-- **Already failed an attempt?** Drop your score report PDF on the page, or type the percentages in. The map then starts from your report and the weighted sessions aim at your weakest objectives.
-- **Study notes** for the objectives people most often miss, with config examples (hooks, permissions, `.mcp.json`, an agentic loop in TypeScript).
+- **Already failed an attempt?** (CCAR-F only) Drop your score report PDF on the page, or type the percentages in. The map then starts from your report and the weighted sessions aim at your weakest objectives.
+- **Study notes** (CCAR-F only) for the objectives people most often miss, with config examples (hooks, permissions, `.mcp.json`, an agentic loop in TypeScript).
 - **Progress tab** comparing the report with live practice accuracy.
 
 ## Privacy
@@ -32,10 +33,11 @@ Any static host works. For GitHub Pages: Settings, Pages, deploy from the `main`
 | File | Purpose |
 | --- | --- |
 | `index.html` | Page, styles and study notes |
-| `app.js` | Sessions, timer, scoring, review, progress, report import |
+| `app.js` | Exam routing, sessions, timer, scoring, review, progress, report import |
+| `exams.js` | Exam registry: code, domains and weights, objectives, timing, pass mark |
 | `report.js` | Score-report parser (pure functions, unit tested) |
-| `questions.json` | Question bank, one question per line |
-| `test/` | Parser tests and question-bank validation |
+| `questions/<exam>.json` | One question bank per exam, one question per line |
+| `test/` | Parser tests and validation of every question bank against the registry (each objective needs at least 2 questions) |
 
 ## Question format
 
@@ -45,8 +47,12 @@ Any static host works. For GitHub Pages: Settings, Pages, deploy from the `main`
  "ans":[0],"multi":false,"rule":"One-line takeaway."}
 ```
 
-`obj` is one of `O1`–`O29` (the objectives on the score report, listed in `app.js`). Multiple-response items set `ans` to several indexes, `multi` to `true`, and say "TWO" in the stem. `npm test` checks all of this, including that each explanation agrees with the answer key.
+`obj` is an objective id from `exams.js`: `O1`–`O29` for CCAR-F (they match the score report), and `domain.number`, such as `3.2`, for the others. Multiple-response items set `ans` to several indexes, `multi` to `true`, and say "TWO" in the stem. `npm test` checks all of this, including that each explanation agrees with the answer key.
 
 ## Contributing questions
 
 Write scenario-based items where the tempting answer is probabilistic and the right one is structural, root-cause or proportionate. Explain every option. Keep them original.
+
+## Sources
+
+Objectives, domain weights and exam facts come from the official Anthropic Partner Academy exam guides for each exam. CCAR-F is the only exam with a score-report import and study notes; the others have the objective map, drills and mocks.
