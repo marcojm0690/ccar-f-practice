@@ -117,19 +117,25 @@ function renderReportBox() {
 
 // "O13" is shown as "13": the letter O is hard to tell from a zero at small sizes. Screen readers still hear "O13".
 const oidTag = id => /^O\d+$/.test(id) ? `<span class="oid"><span class="sr">O</span>${id.slice(1)}</span>` : `<span class="oid"><span class="sr">Objective </span>${id}</span>`;
+// Mock exams run 15% faster than the real exam, so the real clock feels roomy.
+const PACE = 0.85, paceSecs = () => Math.round(EX.secsPerQ * PACE);
 const modeVal = () => ($("input[name=opt-mode]:checked") || {}).value || "mock";
 function updateTimeHint() {
   const mode = modeVal(), c = $("#opt-count").value;
   const n = c === "all" ? QS.length : Math.min(+c, QS.length);
   $("#start").textContent = mode === "mock" ? "Start mock exam" : "Start drill";
   $("#timehint").textContent = mode === "mock"
-    ? `${n} questions, ${mmss(n * EX.secsPerQ)} on the clock (${mmss(EX.secsPerQ)} each, as on the real exam).`
+    ? `${n} questions, ${mmss(n * paceSecs())} on the clock (${mmss(paceSecs())} each, 15% tighter than the real exam).`
     : `${n} questions, no time limit. A stopwatch runs in the background.`;
 }
 
 // ---------- session ----------
 function pick(cfg) {
   let pool = QS.filter(q => (!cfg.dom || q.dom === +cfg.dom) && (!cfg.objs || cfg.objs.includes(q.obj)));
+  if (cfg.focus === "hard") {
+    const h = pool.filter(q => q.hard);
+    if (h.length) pool = h; else toast("No hard questions match that domain, so this mix covers everything.");
+  }
   if (cfg.focus === "weak") {
     const w = pool.filter(q => { const e = eff(q.obj); return e != null && e <= 40; });
     if (w.length) pool = w; else toast("Nothing is scored as weak yet, so this mix covers everything. Add a report or practise first.");
@@ -157,7 +163,7 @@ function start(cfg) {
   if (!picked.length) { toast("No questions match that selection yet."); return; }
   S = {
     cfg, mode: cfg.mode, t0: Date.now(), cur: 0, done: false, over: false,
-    limit: cfg.mode === "mock" ? picked.length * EX.secsPerQ : 0, elapsed: 0,
+    limit: cfg.mode === "mock" ? picked.length * paceSecs() : 0, elapsed: 0,
     items: picked.map(q => ({ q, order: shuffle(q.opts.map((_, i) => i)), picked: [], flagged: false, secs: 0, checked: false })),
   };
   showView("quiz"); renderQuiz(true);
@@ -207,7 +213,7 @@ function renderQuiz(toTop = false) {
   $("#quiz").innerHTML = `
     <div class="qbar">
       <div class="qpos">Question <b>${S.cur + 1}</b> of ${n}</div>
-      <div class="qt">This question <b id="qtime">${mmss(it.secs)}</b> / ${mmss(EX.secsPerQ)}</div>
+      <div class="qt">This question <b id="qtime">${mmss(it.secs)}</b> / ${mmss(paceSecs())}</div>
       <div class="clock ${S.limit && S.limit - S.elapsed < S.limit * 0.15 ? "low" : ""}"><span class="lbl">${S.limit ? "Time left" : "Elapsed"}</span><b id="clock">${S.limit ? mmss(S.limit - S.elapsed) : mmss(S.elapsed)}</b></div>
       <button id="btn-finish">${drill ? "End session" : "Finish exam"}</button>
     </div>
@@ -395,6 +401,9 @@ function buildSetup() {
   $("#opt-count").innerHTML = [10, 20, 30].map(n => `<option value="${n}" ${n === 20 ? "selected" : ""}>${n}</option>`).join("") +
     `<option value="${EX.fullLen}">${EX.fullLen} (full exam length)</option><option value="all">All</option>`;
   $("#examline").innerHTML = `${esc(EX.name)} <span class="muted">· ${EX.code} · ${QS.length} questions</span> <button class="linkbtn" data-act="exams">Switch exam</button>`;
+  const nh = QS.filter(q => q.hard).length;
+  $("#opt-focus option[value=hard]").hidden = !nh;
+  $("#opt-focus option[value=hard]").textContent = `Hard questions only (${nh}), tougher than the exam`;
   document.title = `${EX.code} practice`;
 }
 function selectExam(id) {
