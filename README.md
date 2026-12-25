@@ -12,6 +12,7 @@ Full-length practice exams, timed mocks and drills for four Claude certification
 - **Hard tier**: 272 questions marked `"hard": true`, where two options look defensible and one constraint in the stem decides. Pick "Hard questions only" under *Which questions*. How the difficulty compares with the real exam is unknown, because real items are confidential.
 - **Full guide coverage**: 242 topics listed from the four official guides, each matched by at least one question, and at least 3 questions per objective. `npm test` checks both.
 - **Official samples**: each exam page links to its guide, which ends with sample questions from Anthropic (12 for CCAR-F, 3 for each of the others). They are not copied here.
+- **Answer sheet**: next to each question, a bubble sheet shows what you answered, what you flagged and what is left. After the exam it is marked, and each row opens that question's explanation.
 - **Drill**: instant explanation for every option after each answer, plus a one-line rule to remember.
 - **Randomised**: question order and option order change on every run. Some items are multiple-response ("Select TWO"), as on the exam.
 - **Starts fresh**: a new visitor sees an unscored objective map. It fills in from practice, and "Focus on my weak spots" follows it.
