@@ -51,7 +51,13 @@ function practiceAcc(objId) {
   QS.filter(q => q.obj === objId).forEach(q => { const st = store.qstats[q.id]; if (st) { seen += st.seen; ok += st.ok; } });
   return seen ? { seen, pct: Math.round(100 * ok / seen) } : null;
 }
-function rep(id) { return store.report && store.report.scores && store.report.scores[id] != null ? store.report.scores[id] : null; }
+// Score for an objective from the report. Reports that only give domains fall back to the score of the objective's domain.
+function rep(id) {
+  const R = store.report; if (!R) return null;
+  if (R.scores && R.scores[id] != null) return R.scores[id];
+  const d = OBJ_BY[id] && R.domains ? R.domains[OBJ_BY[id].d] : null;
+  return d != null ? d : null;
+}
 // What we currently believe about an objective: practice accuracy once there are 3+ answers, otherwise the score report.
 function eff(id) { const pa = practiceAcc(id); return pa && pa.seen >= 3 ? pa.pct : rep(id); }
 function band(p) { return p == null ? "none" : p >= 70 ? "good" : p >= 40 ? "mid" : "bad"; }
@@ -66,11 +72,11 @@ function renderHome() {
       `<div class="figs">` +
       (R.yourScore ? `<div class="fig"><b>${R.yourScore}</b><span>your score</span></div>` : "") +
       (R.passScore ? `<div class="fig"><b>${R.passScore}</b><span>pass mark</span></div>` : "") +
-      `<div class="fig"><b>${below}<small class="muted" style="font-size:16px"> / ${known.length}</small></b><span>objectives under 70%</span></div>` +
+      `<div class="fig"><b>${below}<small class="muted"> / ${known.length}</small></b><span>objectives under 70%</span></div>` +
       (zero ? `<div class="fig"><b>${zero}</b><span>at 0%</span></div>` : "") + `</div>` +
       `<p class="lede">${R.date ? "Report dated " + esc(R.date) + ". " : ""}Each objective had only a handful of items on the exam, so treat these as hints. Practice accuracy replaces the report figure once you have three answers on an objective. Weakest first within each domain.</p>`;
   } else {
-    $("#gap").innerHTML = `<p class="lede">Nothing is scored yet. This fills in as you practise, and weighted sessions follow it.${EX.hasReport ? " If you have a score report, add it on the right to start from that." : ""} Weakest first within each domain.</p>`;
+    $("#gap").innerHTML = `<p class="lede">Nothing is scored yet. This fills in as you practise, and weighted sessions follow it.${EX.hasReport ? " If you have a score report, add it above to start from that." : ""} Weakest first within each domain.</p>`;
   }
 
   const map = domIds().map(d => {
@@ -90,26 +96,30 @@ function renderHome() {
   $("#objmap").innerHTML = map;
   renderReportBox();
 
+  const plan = window.CCARMock.quotas(EX.domains, EX.fullLen);
+  $("#simbox").innerHTML = `<div><h2>Full practice exam</h2>
+    <p>${EX.fullLen} questions in ${EX.minutes} minutes, like the real one.${EX.drawScenarios ? ` ${EX.drawScenarios} of the 6 scenarios are drawn at random.` : ""} Questions you have not seen come first.</p>
+    <button class="primary" id="start-exam">Start full exam</button></div>
+    <ul class="plan" aria-label="Questions per domain, from the official weights">${domIds().map(d => `<li><span>${esc(domLabel(d))}</span><b>${plan[d]}</b><span aria-hidden="true">${"<i></i>".repeat(plan[d])}</span></li>`).join("")}</ul>`;
   const full = $("#opt-count option[value=all]"); if (full) full.textContent = `All (${QS.length})`;
   updateTimeHint();
 }
 
 function renderReportBox() {
   const R = store.report;
-  $("#factsbox").innerHTML = `<h2>About this exam</h2>
-    <dl class="facts"><div><dt>Code</dt><dd>${EX.code}</dd></div>
-    <div><dt>Items</dt><dd>${EX.items}${EX.scored ? ` (${EX.scored} scored)` : ""}</dd></div>
-    <div><dt>Time</dt><dd>${EX.minutes} minutes</dd></div>
-    <div><dt>Pass mark</dt><dd>${EX.pass} of 1,000</dd></div></dl>
-    <p><a href="${EX.guide}">Official exam guide (PDF)</a></p>`;
+  $("#factsbox").innerHTML = `<dl class="cells"><div><dt>Questions here</dt><dd>${QS.length}</dd></div>
+    <div><dt>On the exam</dt><dd>${EX.items}${EX.scored ? ` <small>${EX.scored} scored</small>` : ""}</dd></div>
+    <div><dt>Time</dt><dd>${EX.minutes} <small>minutes</small></dd></div>
+    <div><dt>Pass mark</dt><dd>${EX.pass} <small>of 1,000</small></dd></div>
+    <div class="wide"><dt>Official samples</dt><dd>The <a href="${EX.guide}">exam guide (PDF)</a> ends with ${EX.guideSamples} questions from Anthropic. Save them for after your first full exam.</dd></div></dl>`;
   $("#tips").innerHTML = `A good loop: ${EX.hasNotes ? `read the <a href="#${EX.id}/notes" data-tab="notes">study note</a> for one weak cluster, then ` : ""}drill one weak objective until you can explain every wrong option, then finish with timed mocks. Options reshuffle each time, so remember the reason, not the position. Multiple-response items say how many to choose, like the real exam.`;
   $("#reportbox").hidden = !EX.hasReport;
   if (!EX.hasReport) { $("#reportbox").innerHTML = ""; return; }
   $("#reportbox").innerHTML = R
     ? `<h2>Score report</h2>
-       <p class="muted">${R.manual ? "Entered by hand" : `Read from your PDF, ${R.matched} of ${R.rows} objectives matched`}${R.date ? ", " + esc(R.date) : ""}. Stored only in this browser.</p>
+       <p class="muted">${R.manual ? "Entered by hand" : `Read from your PDF, ${R.matched} of ${R.rows} ${R.unit || "objectives"} matched`}${R.date ? ", " + esc(R.date) : ""}. Stored only in this browser.</p>
        <div class="acts"><button class="mini" id="rp-pick">Replace PDF</button><button class="mini" id="rp-edit">Edit scores</button><button class="mini" id="rp-clear">Remove</button></div>`
-    : `<h2>Score report <span class="muted" style="font:400 13px var(--font)">optional</span></h2>
+    : `<h2>Score report <span class="opt-tag">optional</span></h2>
        <p class="muted">Add your score report PDF and the objectives you missed are weighted higher. It is read in your browser and never uploaded. Name, candidate ID and photo are ignored, and only the percentages are kept.</p>
        <div class="drop" id="dropzone" tabindex="0">Drop the PDF here</div>
        <div class="acts"><button class="mini" id="rp-pick">Choose PDF</button><button class="mini" id="rp-edit">Enter scores by hand</button></div>`;
@@ -123,7 +133,7 @@ const modeVal = () => ($("input[name=opt-mode]:checked") || {}).value || "mock";
 function updateTimeHint() {
   const mode = modeVal(), c = $("#opt-count").value;
   const n = c === "all" ? QS.length : Math.min(+c, QS.length);
-  $("#start").textContent = mode === "mock" ? "Start mock exam" : "Start drill";
+  $("#start").textContent = mode === "mock" ? "Start timed mock" : "Start drill";
   $("#timehint").textContent = mode === "mock"
     ? `${n} questions, ${mmss(n * paceSecs())} on the clock (${mmss(paceSecs())} each, 15% tighter than the real exam).`
     : `${n} questions, no time limit. A stopwatch runs in the background.`;
@@ -159,11 +169,13 @@ function pick(cfg) {
 }
 
 function start(cfg) {
-  const picked = pick(cfg);
+  // A full practice exam copies the real structure and clock (see mock.js). Everything else goes through pick().
+  const sim = cfg.exam ? window.CCARMock.examMock(EX, QS, { seen: id => (store.qstats[id] || {}).seen || 0 }) : null;
+  const picked = sim ? sim.questions : pick(cfg);
   if (!picked.length) { toast("No questions match that selection yet."); return; }
   S = {
-    cfg, mode: cfg.mode, t0: Date.now(), cur: 0, done: false, over: false,
-    limit: cfg.mode === "mock" ? picked.length * paceSecs() : 0, elapsed: 0,
+    cfg, sim, mode: cfg.mode, t0: Date.now(), cur: 0, done: false, over: false, pace: sim ? EX.secsPerQ : paceSecs(),
+    limit: sim ? EX.minutes * 60 : cfg.mode === "mock" ? picked.length * paceSecs() : 0, elapsed: 0,
     items: picked.map(q => ({ q, order: shuffle(q.opts.map((_, i) => i)), picked: [], flagged: false, secs: 0, checked: false })),
   };
   showView("quiz"); renderQuiz(true);
@@ -185,6 +197,21 @@ function tick() {
 
 function isRight(it) { return it.picked.length === it.q.ans.length && it.q.ans.every(a => it.picked.includes(a)); }
 
+const LETTERS = "ABCDE";
+// The answer sheet: a row per question, a bubble per option in the order shown. `graded` adds the key and links to the review.
+function sheetRows(graded) {
+  return S.items.map((x, i) => {
+    const show = graded || (S.mode === "drill" && x.checked), ok = isRight(x);
+    const chosen = x.order.map((oi, p) => x.picked.includes(oi) ? LETTERS[p] : "").join("");
+    const bubbles = x.order.map(oi => {
+      const on = x.picked.includes(oi), right = x.q.ans.includes(oi);
+      return `<i class="${on ? "on" : ""}${show ? (right ? " ok" : on ? " no" : "") : ""}"></i>`;
+    }).join("");
+    const label = `Question ${i + 1}, ${chosen ? "answered " + chosen : "not answered"}${show ? (ok ? ", correct" : ", missed") : ""}${x.flagged ? ", flagged" : ""}`;
+    return `<button class="nv${x.flagged ? " flag" : ""}${!graded && i === S.cur ? " cur" : ""}" ${graded ? "data-rev" : "data-go"}="${i}" ${!graded && i === S.cur ? 'aria-current="true"' : ""} aria-label="${label}"><b>${i + 1}</b>${bubbles}</button>`;
+  }).join("");
+}
+
 function renderQuiz(toTop = false) {
   const y = window.scrollY;
   const it = S.items[S.cur], q = it.q, n = S.items.length, drill = S.mode === "drill";
@@ -193,7 +220,7 @@ function renderQuiz(toTop = false) {
   const opts = it.order.map((oi, pos) => {
     const sel = it.picked.includes(oi);
     let cls = "opt" + (q.multi ? " multi" : "") + (sel ? " sel" : "");
-    let why = "", mark = pos + 1;
+    let why = "", mark = LETTERS[pos];
     if (locked) {
       const right = q.ans.includes(oi);
       cls += right ? (sel ? " right" : " right miss") : sel ? " wrong" : "";
@@ -205,19 +232,14 @@ function renderQuiz(toTop = false) {
       <span class="key" aria-hidden="true">${mark}</span><span class="otxt">${fmt(q.opts[oi])}${why}</span></label>`;
   }).join("");
 
-  const nav = S.items.map((x, i) => {
-    const st = x.picked.length ? "ans" : "";
-    return `<button class="nv ${st} ${x.flagged ? "flag" : ""} ${i === S.cur ? "cur" : ""}" data-go="${i}" aria-label="Question ${i + 1}${x.flagged ? ", flagged" : ""}${x.picked.length ? ", answered" : ""}">${i + 1}</button>`;
-  }).join("");
-
   $("#quiz").innerHTML = `
     <div class="qbar">
       <div class="qpos">Question <b>${S.cur + 1}</b> of ${n}</div>
-      <div class="qt">This question <b id="qtime">${mmss(it.secs)}</b> / ${mmss(paceSecs())}</div>
+      <div class="qt">This question <b id="qtime">${mmss(it.secs)}</b> / ${mmss(S.pace)}</div>
       <div class="clock ${S.limit && S.limit - S.elapsed < S.limit * 0.15 ? "low" : ""}"><span class="lbl">${S.limit ? "Time left" : "Elapsed"}</span><b id="clock">${S.limit ? mmss(S.limit - S.elapsed) : mmss(S.elapsed)}</b></div>
       <button id="btn-finish">${drill ? "End session" : "Finish exam"}</button>
     </div>
-    <article class="qcard">
+    <div class="qgrid"><article class="qcard">
       <div class="eyebrow"><span class="scen">${esc(q.scen)}</span>${drill ? `<span>${q.obj} · ${esc(OBJ_BY[q.obj].t)}</span>` : ""}${q.multi ? `<span class="sel-note">Select ${need === 2 ? "two" : need} (${it.picked.length} chosen)</span>` : ""}</div>
       <div class="stem">${fmt(q.q)}</div>
       <div class="opts" role="${q.multi ? "group" : "radiogroup"}" aria-label="Answer options">${opts}</div>
@@ -231,7 +253,8 @@ function renderQuiz(toTop = false) {
         ${drill && S.cur === n - 1 && it.checked ? `<button class="primary" id="btn-finish2">See results</button>` : ""}
       </div>
     </article>
-    <div class="navwrap"><div class="navtitle">Jump to a question. Keys: 1–5 choose, Enter next, ← → move, F flag.</div><div class="nav">${nav}</div></div>`;
+    <aside class="sheet"><h3>Answer sheet</h3><div class="rows">${sheetRows(false)}</div>
+      <p class="fine">Select a row to jump to it.<span class="keys"> Keys: A–E choose, Enter next, ← → move, F flag.</span></p></aside></div>`;
   window.scrollTo({ top: toTop ? 0 : y });
 }
 
@@ -267,7 +290,7 @@ function finish() {
     if (it.picked.length || S.mode === "mock") { st.seen++; if (ok) st.ok++; st.last = ok; }
   });
   S.result = { correct, n: S.items.length, per };
-  store.history.push({ t: Date.now(), mode: S.mode, n: S.items.length, correct, secs: S.elapsed, per, over: S.over });
+  store.history.push({ t: Date.now(), mode: S.mode, exam: !!S.sim, n: S.items.length, correct, secs: S.elapsed, per, over: S.over });
   store.history = store.history.slice(-60); save();
   showView("results"); renderResults();
 }
@@ -280,7 +303,12 @@ function renderResults() {
     return `<tr><td>${oidTag(id)}${esc(OBJ_BY[id].t)}</td><td class="num">${p.c}/${p.n}</td><td><div class="bar sm ${band(pc)}"><i style="width:${Math.max(pc, 2)}%"></i></div></td><td class="num">${pc}%</td></tr>`;
   }).join("");
   const missed = S.items.filter(x => !isRight(x)).length;
-  $("#results").innerHTML = `
+  // The official guides say score reports give percent correct by domain, so that table comes first.
+  const doms = domIds().map(d => { const its = S.items.filter(x => x.q.dom === d); return { d, n: its.length, c: its.filter(isRight).length }; }).filter(x => x.n);
+  const domRows = doms.map(x => { const pc = Math.round(100 * x.c / x.n);
+    return `<tr><td>${esc(domLabel(x.d))} <span class="muted">(${EX.domains[x.d].w}% of the exam)</span></td><td class="num">${x.c}/${x.n}</td><td><div class="bar sm ${band(pc)}"><i style="width:${Math.max(pc, 2)}%"></i></div></td><td class="num">${pc}%</td></tr>`; }).join("");
+  const simNote = S.sim && S.sim.scenarios ? `<p class="fine">Scenarios drawn: ${S.sim.scenarios.map(esc).join(", ")}.${S.sim.toppedUp ? ` ${S.sim.toppedUp} question${S.sim.toppedUp === 1 ? " comes" : "s come"} from other scenarios, to keep the domain weights right.` : ""}</p>` : "";
+  $("#results").innerHTML = `<div class="qgrid"><div>
     <div class="score ${verdict[0]}">
       <div class="big"><b>${pct}%</b><span>${r.correct} of ${r.n} correct</span></div>
       <div class="info"><p class="v">${verdict[1]}</p>
@@ -289,9 +317,13 @@ function renderResults() {
     <div class="acts"><button class="primary" id="r-review">Review every answer</button>
       <button id="r-missed" ${missed ? "" : "disabled"}>Retry the ${missed} I missed</button>
       <button id="r-new">New session</button></div>
+    <h3>By domain</h3>${simNote}
+    <div class="tablewrap"><table><thead><tr><th>Domain</th><th class="num">Correct</th><th></th><th class="num">%</th></tr></thead><tbody>${domRows}</tbody></table></div>
     <h3>By objective</h3>
     <div class="tablewrap"><table><thead><tr><th>Objective</th><th class="num">Correct</th><th></th><th class="num">%</th></tr></thead><tbody>${rows}</tbody></table></div>
-    <p class="fine" style="margin-top:18px">Multi-select items are all-or-nothing here. The official score is scaled from 100 to 1,000 with a pass mark of 720, so percent correct is a guide, not a conversion. A steady 85% or more across several different mocks is a sensible buffer before you rebook.</p>`;
+    <p class="fine" style="margin-top:18px">Multi-select items are all-or-nothing here. The official score is scaled from 100 to 1,000 with a pass mark of 720, so percent correct is a guide, not a conversion. A steady 85% or more across several different mocks is a sensible buffer before you rebook.</p></div>
+    <aside class="sheet"><h3>Your answer sheet, marked</h3><div class="rows">${sheetRows(true)}</div>
+      <p class="fine legend"><span><i class="g"></i>right</span><span><i class="r"></i>wrong</span><span><i></i>correct answer you missed</span></p><p class="fine">Select a row to read its explanation.</p></aside></div>`;
   window.scrollTo({ top: 0 });
 }
 
@@ -303,7 +335,7 @@ function renderReview(filter = "all") {
       const right = q.ans.includes(oi), sel = it.picked.includes(oi);
       return `<li class="${right ? "right" : sel ? "wrong" : ""}">${right || sel ? `<span class="tag">${right ? (sel ? "Correct, you chose it" : "Correct, you missed it") : "Wrong, you chose it"}</span>` : ""}<div>${fmt(q.opts[oi])}<div class="why">${fmt(q.why[oi].replace(/^Correct\.\s*/, ""))}</div></div></li>`;
     }).join("");
-    return `<article class="rev"><div class="eyebrow"><span class="verdict ${ok ? "good" : "bad"}">${ok ? "Correct" : it.picked.length ? "Missed" : "Unanswered"}</span><span>Question ${idx}</span><span class="scen">${esc(q.scen)}</span><span>${q.obj} · ${esc(OBJ_BY[q.obj].t)}</span><span>${mmss(it.secs)}</span>${it.flagged ? `<span class="verdict flag">Flagged</span>` : ""}</div>
+    return `<article class="rev" id="rev-${idx - 1}"><div class="eyebrow"><span class="verdict ${ok ? "good" : "bad"}">${ok ? "Correct" : it.picked.length ? "Missed" : "Unanswered"}</span><span>Question ${idx}</span><span class="scen">${esc(q.scen)}</span><span>${q.obj} · ${esc(OBJ_BY[q.obj].t)}</span><span>${mmss(it.secs)}</span>${it.flagged ? `<span class="verdict flag">Flagged</span>` : ""}</div>
       <div class="stem">${fmt(q.q)}</div><ul class="revopts">${rows}</ul><div class="rule ${ok ? "ok" : "no"}"><b>Rule to remember.</b> ${esc(q.rule)}</div></article>`;
   }).join("") || `<p class="muted">Nothing in this filter.</p>`;
   $("#review").innerHTML = `<div class="acts" style="margin:0 0 20px"><button id="rv-back">Back to results</button><span class="sp"></span>
@@ -319,9 +351,9 @@ function renderProgress() {
     const pa = practiceAcc(o.id), r = rep(o.id);
     return `<tr><td>${oidTag(o.id)}${esc(o.t)}</td>${EX.hasReport ? `<td class="num">${r != null ? r + "%" : "–"}</td>` : ""}<td class="num">${pa ? pa.pct + "%" : "–"}</td><td class="num">${pa ? pa.seen : 0}</td></tr>`;
   }).join("");
-  const hist = h.slice().reverse().slice(0, 12).map(x => `<tr><td>${new Date(x.t).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}</td><td>${x.mode === "mock" ? "Mock exam" : "Drill"}</td><td class="num">${x.correct}/${x.n}</td><td class="num">${Math.round(100 * x.correct / x.n)}%</td><td class="num">${mmss(x.secs)}</td></tr>`).join("");
+  const hist = h.slice().reverse().slice(0, 12).map(x => `<tr><td>${new Date(x.t).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}</td><td>${x.exam ? "Full practice exam" : x.mode === "mock" ? "Timed mock" : "Drill"}</td><td class="num">${x.correct}/${x.n}</td><td class="num">${Math.round(100 * x.correct / x.n)}%</td><td class="num">${mmss(x.secs)}</td></tr>`).join("");
   $("#progress").innerHTML = `
-    <div class="stats"><div><b>${h.length}</b><span>sessions</span></div><div><b>${answered}</b><span>answers given</span></div><div><b>${answered ? Math.round(100 * okc / answered) + "%" : "–"}</b><span>overall accuracy</span></div></div>
+    <dl class="cells"><div><dt>Sessions</dt><dd>${h.length}</dd></div><div><dt>Answers given</dt><dd>${answered}</dd></div><div><dt>Overall accuracy</dt><dd>${answered ? Math.round(100 * okc / answered) + "%" : "–"}</dd></div></dl>
     <h3>${EX.hasReport ? "Objectives: score report vs your practice" : "Objectives: your practice"}</h3>
     <p class="fine">History stays in this browser only, so the browser can clear it.</p>
     <div class="tablewrap"><table><thead><tr><th>Objective</th>${EX.hasReport ? `<th class="num">Report</th>` : ""}<th class="num">Practice</th><th class="num">Answers</th></tr></thead><tbody>${rows}</tbody></table></div>
@@ -374,25 +406,27 @@ function examStats(id) {
 function renderExams() {
   const card = e => {
     const n = (BANKS[e.id] || []).length, st = examStats(e.id), last = root.exam === e.id;
-    return `<button class="xcard" data-exam="${e.id}" ${n ? "" : "disabled"}>
-      <span class="xlevel">${e.level}${last ? " · last used" : ""}</span>
+    return `<button class="xcard${e.level === "Professional" ? " pro" : ""}" data-track="${e.track}" data-exam="${e.id}" ${n ? "" : "disabled"}>
+      <span class="xhead"><span class="xcode">${e.code}</span>${last ? `<span class="xlast">Last used</span>` : ""}</span>
       <span class="xname">${esc(e.name)}</span>
-      <span class="xcode">${e.code}</span>
       <span class="xblurb">${esc(e.blurb)}</span>
-      <span class="xmeta">${n} questions · ${Object.keys(e.domains).length} domains · ${e.objectives.length} objectives</span>
-      <span class="xmeta">${e.items} items · ${e.minutes} min · pass ${e.pass}</span>
-      <span class="xprog">${st && st.sessions ? `${st.sessions} session${st.sessions === 1 ? "" : "s"}${st.acc != null ? ` · ${st.acc}% accuracy` : ""}` : "Not started"}</span>
+      <span class="xcells"><span><small>Questions</small>${n}</span><span><small>On exam</small>${e.fullLen}</span><span><small>Minutes</small>${e.minutes}</span><span><small>Pass</small>${e.pass}</span></span>
+      <span class="xprog">${st && st.sessions ? `${st.sessions} session${st.sessions === 1 ? "" : "s"}${st.acc != null ? `, ${st.acc}% accuracy` : ""}` : "Not started"}</span>
     </button>`;
   };
-  const row = track => `<h3 class="xtrack">${track}</h3><div class="xgrid">${EX_ALL.filter(e => e.track === track).map(card).join("")}</div>`;
-  $("#exams").innerHTML = `<h2>Choose an exam</h2>
-    <p class="lede">Each exam has its own question bank, objective map and progress. Domains and weights follow the official exam guides.</p>
-    ${row("Architect")}${row("Developer")}`;
+  $("#exams").innerHTML = `<div class="xgrid">${EX_ALL.map(card).join("")}</div>`;
+}
+function setMast(title, line, exam) {
+  $("#title").textContent = title; $("#examline").textContent = line;
+  const f = $("#formno"); f.hidden = !exam; $("#switch").hidden = !exam;
+  if (exam) { f.textContent = exam.code; f.classList.toggle("solid", exam.level === "Professional"); document.documentElement.dataset.track = exam.track; }
+  else delete document.documentElement.dataset.track;
 }
 function showExams() {
   S = null; clearInterval(tickId);
   showView("exams"); renderExams(); setHash("exams");
-  $("#examline").innerHTML = "Claude certification practice, unofficial";
+  const total = Object.values(BANKS).reduce((a, b) => a + b.length, 0);
+  setMast("Choose an exam", `${total} original questions across four exams. Each exam keeps its own progress, and its domains and weights follow the official guide.`);
   document.title = "Claude certification practice";
   window.scrollTo({ top: 0 });
 }
@@ -400,10 +434,10 @@ function buildSetup() {
   $("#opt-dom").innerHTML = `<option value="">All domains</option>` + domIds().map(d => `<option value="${d}">${esc(domLabel(d))}</option>`).join("");
   $("#opt-count").innerHTML = [10, 20, 30].map(n => `<option value="${n}" ${n === 20 ? "selected" : ""}>${n}</option>`).join("") +
     `<option value="${EX.fullLen}">${EX.fullLen} (full exam length)</option><option value="all">All</option>`;
-  $("#examline").innerHTML = `${esc(EX.name)} <span class="muted">· ${EX.code} · ${QS.length} questions</span> <button class="linkbtn" data-act="exams">Switch exam</button>`;
+  setMast(EX.name, "", EX);
   const nh = QS.filter(q => q.hard).length;
   $("#opt-focus option[value=hard]").hidden = !nh;
-  $("#opt-focus option[value=hard]").textContent = `Hard questions only (${nh}), tougher than the exam`;
+  $("#opt-focus option[value=hard]").textContent = `Hard questions only (${nh})`;
   document.title = `${EX.code} practice`;
 }
 function selectExam(id) {
@@ -455,25 +489,32 @@ async function importReport(file) {
   if (!file) return;
   toast("Reading your report…");
   try {
-    const r = window.CCARReport.parseReport(await readPdfText(file), OBJ);
-    if (r.matched < 3) { toast("No objective scores found in that file. Try “Enter scores by hand”."); return; }
-    store.report = { scores: r.scores, yourScore: r.yourScore, passScore: r.passScore, date: r.date, matched: r.matched, rows: r.rows, manual: false };
+    const text = await readPdfText(file), r = window.CCARReport.parseReport(text, OBJ), domains = window.CCARReport.parseDomains(text, EX.domains), nd = Object.keys(domains).length;
+    if (nd >= 2 && (!EX.objectiveReport || r.matched < 3)) {
+      store.report = { scores: {}, domains, yourScore: r.yourScore, passScore: r.passScore, date: r.date, matched: nd, rows: Object.keys(EX.domains).length, unit: "domains", manual: false };
+      save(); renderHome(); return toast(`Read ${nd} of ${Object.keys(EX.domains).length} domain scores. Check them with “Edit scores”.`);
+    }
+    if (r.matched < 3) { toast("No scores found in that file. Try “Enter scores by hand”."); return; }
+    store.report = { scores: r.scores, domains, yourScore: r.yourScore, passScore: r.passScore, date: r.date, matched: r.matched, rows: r.rows, manual: false };
     save(); renderHome(); toast(`Matched ${r.matched} of ${r.rows} objectives from your report.`);
   } catch (e) { toast("Could not read that PDF: " + (e.message || e)); }
 }
 function editScores() {
-  const rows = domIds().map(d => `<h4>${esc(domLabel(d))}</h4>` + OBJ.filter(o => o.d === d).map(o =>
-    `<div class="es"><label for="es-${o.id}">${oidTag(o.id)}${esc(o.t)}</label><input id="es-${o.id}" type="number" min="0" max="100" inputmode="numeric" placeholder="–" value="${rep(o.id) ?? ""}"></div>`).join("")).join("");
-  $("#modal").innerHTML = `<div class="dlg wide" role="dialog" aria-modal="true" aria-labelledby="es-title"><h3 id="es-title">Percent correct per objective</h3>
-    <p class="muted">Copy the numbers from your score report. Leave blank if an objective was not on your report.</p><div class="esbody">${rows}</div>
+  const dv = d => (store.report && store.report.domains && store.report.domains[d]) ?? "";
+  const rows = domIds().map(d => `<div class="es dom"><label for="esd-${d}"><b>${esc(domLabel(d))}</b></label><input id="esd-${d}" type="number" min="0" max="100" inputmode="numeric" placeholder="–" value="${dv(d)}"></div>` + OBJ.filter(o => EX.objectiveReport && o.d === d).map(o =>
+    `<div class="es"><label for="es-${o.id}">${oidTag(o.id)}${esc(o.t)}</label><input id="es-${o.id}" type="number" min="0" max="100" inputmode="numeric" placeholder="–" value="${((store.report || {}).scores || {})[o.id] ?? ""}"></div>`).join("")).join("");
+  $("#modal").innerHTML = `<div class="dlg wide" role="dialog" aria-modal="true" aria-labelledby="es-title"><h3 id="es-title">Percent correct from your report</h3>
+    <p class="muted">Copy the numbers from your score report. ${EX.objectiveReport ? "Fill in the domains, the objectives or both. " : ""}Leave blank what is not on it.</p><div class="esbody">${rows}</div>
     <div class="acts"><button class="ghost" id="es-cancel">Cancel</button><span class="sp"></span><button class="primary" id="es-save">Save</button></div></div>`;
-  $("#modal").hidden = false; $("#es-" + OBJ[0].id).focus();
+  $("#modal").hidden = false; $("#esd-" + domIds()[0]).focus();
 }
 function saveScores() {
-  const scores = {};
-  OBJ.forEach(o => { const v = $("#es-" + o.id).value; if (v !== "" && !isNaN(+v)) scores[o.id] = Math.min(100, Math.max(0, Math.round(+v))); });
+  const scores = {}, domains = {};
+  const read = (sel, set) => { const el = $(sel), v = el ? el.value : ""; if (v !== "" && !isNaN(+v)) set(Math.min(100, Math.max(0, Math.round(+v)))); };
+  OBJ.forEach(o => read("#es-" + CSS.escape(o.id), v => { scores[o.id] = v; }));
+  domIds().forEach(d => read("#esd-" + d, v => { domains[d] = v; }));
   const keep = store.report || {};
-  store.report = Object.keys(scores).length ? { scores, yourScore: keep.yourScore || null, passScore: keep.passScore || null, date: keep.date || null, manual: true } : null;
+  store.report = Object.keys(scores).length || Object.keys(domains).length ? { scores, domains, yourScore: keep.yourScore || null, passScore: keep.passScore || null, date: keep.date || null, manual: true } : null;
   save(); $("#modal").hidden = true; renderHome();
 }
 document.addEventListener("dragover", e => { if (e.target.closest && e.target.closest("#dropzone")) { e.preventDefault(); e.target.closest("#dropzone").classList.add("over"); } });
@@ -494,9 +535,11 @@ document.addEventListener("click", e => {
   if (b.id === "rp-clear") { store.report = null; save(); renderHome(); return toast("Report removed. Back to a fresh start."); }
   if (b.id === "es-cancel") { $("#modal").hidden = true; return; }
   if (b.id === "es-save") return saveScores();
+  if (b.id === "start-exam") return start({ mode: "mock", exam: true });
   if (b.id === "start") return start({ mode: modeVal(), count: $("#opt-count").value, focus: $("#opt-focus").value, dom: $("#opt-dom").value });
   if (!S) { if (b.id === "p-reset") { if (window._resetArmed) { store = { history: [], qstats: {}, report: store.report }; save(); window._resetArmed = false; toast("History erased."); } else window._resetArmed = true; renderProgress(); } return; }
   if (b.dataset.go !== undefined) return go(+b.dataset.go);
+  if (b.dataset.rev !== undefined) { showView("review"); renderReview("all"); return $("#rev-" + b.dataset.rev).scrollIntoView(); }
   if (b.dataset.filter) return renderReview(b.dataset.filter);
   switch (b.id) {
     case "btn-next": return go(S.cur + 1);
@@ -518,10 +561,11 @@ document.addEventListener("change", e => {
 });
 document.addEventListener("keydown", e => {
   if (e.target.id === "dropzone" && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); $("#report-file").click(); return; }
-  if (!S || S.done || $("#quiz").hidden || !$("#modal").hidden) return;
+  if (!S || S.done || $("#quiz").hidden || !$("#modal").hidden || e.metaKey || e.ctrlKey || e.altKey) return;
   const tgt = e.target instanceof Element ? e.target : document.body;
   const onBtn = !!tgt.closest("button"), onInput = tgt.tagName === "INPUT";
-  if (/^[1-6]$/.test(e.key)) { choose(+e.key - 1); }
+  if (/^[1-5]$/.test(e.key)) choose(+e.key - 1);
+  else if (/^[a-e]$/i.test(e.key)) choose(LETTERS.indexOf(e.key.toUpperCase()));
   else if (e.key === "ArrowRight" && !onInput) go(S.cur + 1);
   else if (e.key === "ArrowLeft" && !onInput) go(S.cur - 1);
   else if (e.key.toLowerCase() === "f") { S.items[S.cur].flagged = !S.items[S.cur].flagged; renderQuiz(); }

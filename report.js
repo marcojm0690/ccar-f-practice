@@ -98,7 +98,26 @@
     };
   }
 
-  const api = { parseReport, SIGNATURES };
+  // Percent correct per domain. The current exam guides describe reports with one figure per domain.
+  // The figure may come after or before the domain name, and the domain's exam weight may be printed next to it.
+  function parseDomains(rawText, domains) {
+    const flat = s => String(s).toLowerCase().replace(/&/g, " and ").replace(/[^a-z0-9%]+/g, " ").replace(/\s+/g, " ").trim();
+    const text = flat(rawText);
+    const hits = Object.keys(domains).map(d => ({ d, name: flat(domains[d].n), w: domains[d].w }))
+      .map(x => ({ ...x, at: text.indexOf(x.name) })).filter(x => x.at >= 0).sort((a, b) => a.at - b.at);
+    const pcts = s => [...s.matchAll(/(\d{1,3}) ?%/g)].map(m => +m[1]).filter(p => p <= 100);
+    const part = i => text.slice(hits[i].at + hits[i].name.length, i + 1 < hits.length ? hits[i + 1].at : undefined);
+    const out = {}; if (!hits.length) return out;
+    const before = !pcts(part(hits.length - 1)).length;
+    hits.forEach((h, i) => {
+      const p = before ? pcts(i ? part(i - 1) : text.slice(0, h.at)).slice(-1) : pcts(part(i));
+      const v = p.length > 1 && p[0] === h.w ? p[1] : p[0];
+      if (v != null) out[h.d] = v;
+    });
+    return out;
+  }
+
+  const api = { parseReport, parseDomains, SIGNATURES };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.CCARReport = api;
 })(typeof self !== "undefined" ? self : this);
