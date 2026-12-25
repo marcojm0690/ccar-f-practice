@@ -51,7 +51,7 @@ for (const e of EXAMS) {
   test(`${e.id}: every objective has questions`, () => {
     const byObj = {};
     for (const q of Q) byObj[q.obj] = (byObj[q.obj] || 0) + 1;
-    for (const o of e.objectives) assert.ok(byObj[o.id] >= 2, `${e.id} ${o.id} has ${byObj[o.id] || 0} questions, want at least 2`);
+    for (const o of e.objectives) assert.ok(byObj[o.id] >= 3, `${e.id} ${o.id} has ${byObj[o.id] || 0} questions, want at least 3`);
   });
 }
 
@@ -63,8 +63,35 @@ test("ccar-f objectives match the score-report parser", () => {
 
 for (const e of EXAMS) {
   test(`${e.id}: has a hard tier flagged with hard: true`, () => {
-    const hard = banks[e.id].filter(q => q.hard);
-    assert.ok(hard.length >= 10, `${e.id} has ${hard.length} hard questions, want at least 10`);
+    const Q = banks[e.id], hard = Q.filter(q => q.hard);
+    assert.ok(hard.length >= Q.length * 0.4, `${e.id} has ${hard.length} hard questions of ${Q.length}, want at least 40%`);
     assert.ok(hard.every(q => q.hard === true), "hard is a boolean flag");
+  });
+}
+
+// A correct option that is easy to spot by its length teaches test-taking and not the subject.
+// By chance, the correct option is the longest in about 25% of questions with four options.
+for (const e of EXAMS) {
+  test(`${e.id}: the correct option cannot be guessed from its length`, () => {
+    const single = banks[e.id].filter(q => !q.multi);
+    const others = q => q.opts.filter((_, i) => i !== q.ans[0]).map(o => o.length);
+    const key = q => q.opts[q.ans[0]].length;
+    const share = f => single.filter(f).length / single.length;
+    const longest = share(q => key(q) > Math.max(...others(q))), shortest = share(q => key(q) < Math.min(...others(q)));
+    assert.ok(longest <= 0.33, `correct option is the longest in ${Math.round(100 * longest)}% of questions`);
+    assert.ok(shortest <= 0.33, `correct option is the shortest in ${Math.round(100 * shortest)}% of questions`);
+    for (const q of single) {
+      const ratio = key(q) / (others(q).reduce((a, b) => a + b, 0) / others(q).length);
+      assert.ok(ratio > 0.6 && ratio < 1.5, `${q.id}: correct option is ${ratio.toFixed(2)} times the average length of the others`);
+    }
+  });
+
+  test(`${e.id}: the bank follows the exam weights and is big enough for two full exams`, () => {
+    const Q = banks[e.id];
+    assert.ok(Q.length >= 2 * e.fullLen, `${Q.length} questions`);
+    for (const d of Object.keys(e.domains)) {
+      const pct = 100 * Q.filter(q => q.dom === +d).length / Q.length;
+      assert.ok(Math.abs(pct - e.domains[d].w) <= 5, `domain ${d} has ${pct.toFixed(0)}% of the questions, the exam has ${e.domains[d].w}%`);
+    }
   });
 }

@@ -51,7 +51,13 @@ function practiceAcc(objId) {
   QS.filter(q => q.obj === objId).forEach(q => { const st = store.qstats[q.id]; if (st) { seen += st.seen; ok += st.ok; } });
   return seen ? { seen, pct: Math.round(100 * ok / seen) } : null;
 }
-function rep(id) { return store.report && store.report.scores && store.report.scores[id] != null ? store.report.scores[id] : null; }
+// Score for an objective from the report. Reports that only give domains fall back to the score of the objective's domain.
+function rep(id) {
+  const R = store.report; if (!R) return null;
+  if (R.scores && R.scores[id] != null) return R.scores[id];
+  const d = OBJ_BY[id] && R.domains ? R.domains[OBJ_BY[id].d] : null;
+  return d != null ? d : null;
+}
 // What we currently believe about an objective: practice accuracy once there are 3+ answers, otherwise the score report.
 function eff(id) { const pa = practiceAcc(id); return pa && pa.seen >= 3 ? pa.pct : rep(id); }
 function band(p) { return p == null ? "none" : p >= 70 ? "good" : p >= 40 ? "mid" : "bad"; }
@@ -90,6 +96,9 @@ function renderHome() {
   $("#objmap").innerHTML = map;
   renderReportBox();
 
+  $("#simbox").innerHTML = `<h2>Full practice exam</h2>
+    <p class="muted">${EX.fullLen} questions in ${EX.minutes} minutes, like the real one. Questions per domain follow the official weights${EX.drawScenarios ? `, and ${EX.drawScenarios} of the 6 scenarios are drawn at random` : ""}. Questions you have not seen come first.</p>
+    <div class="startrow"><button class="primary" id="start-exam">Start full exam</button></div>`;
   const full = $("#opt-count option[value=all]"); if (full) full.textContent = `All (${QS.length})`;
   updateTimeHint();
 }
@@ -101,13 +110,13 @@ function renderReportBox() {
     <div><dt>Items</dt><dd>${EX.items}${EX.scored ? ` (${EX.scored} scored)` : ""}</dd></div>
     <div><dt>Time</dt><dd>${EX.minutes} minutes</dd></div>
     <div><dt>Pass mark</dt><dd>${EX.pass} of 1,000</dd></div></dl>
-    <p><a href="${EX.guide}">Official exam guide (PDF)</a></p>`;
+    <p><a href="${EX.guide}">Official exam guide (PDF)</a>. It ends with ${EX.guideSamples} sample questions from Anthropic. Try them after your first full practice exam.</p>`;
   $("#tips").innerHTML = `A good loop: ${EX.hasNotes ? `read the <a href="#${EX.id}/notes" data-tab="notes">study note</a> for one weak cluster, then ` : ""}drill one weak objective until you can explain every wrong option, then finish with timed mocks. Options reshuffle each time, so remember the reason, not the position. Multiple-response items say how many to choose, like the real exam.`;
   $("#reportbox").hidden = !EX.hasReport;
   if (!EX.hasReport) { $("#reportbox").innerHTML = ""; return; }
   $("#reportbox").innerHTML = R
     ? `<h2>Score report</h2>
-       <p class="muted">${R.manual ? "Entered by hand" : `Read from your PDF, ${R.matched} of ${R.rows} objectives matched`}${R.date ? ", " + esc(R.date) : ""}. Stored only in this browser.</p>
+       <p class="muted">${R.manual ? "Entered by hand" : `Read from your PDF, ${R.matched} of ${R.rows} ${R.unit || "objectives"} matched`}${R.date ? ", " + esc(R.date) : ""}. Stored only in this browser.</p>
        <div class="acts"><button class="mini" id="rp-pick">Replace PDF</button><button class="mini" id="rp-edit">Edit scores</button><button class="mini" id="rp-clear">Remove</button></div>`
     : `<h2>Score report <span class="muted" style="font:400 13px var(--font)">optional</span></h2>
        <p class="muted">Add your score report PDF and the objectives you missed are weighted higher. It is read in your browser and never uploaded. Name, candidate ID and photo are ignored, and only the percentages are kept.</p>
@@ -123,7 +132,7 @@ const modeVal = () => ($("input[name=opt-mode]:checked") || {}).value || "mock";
 function updateTimeHint() {
   const mode = modeVal(), c = $("#opt-count").value;
   const n = c === "all" ? QS.length : Math.min(+c, QS.length);
-  $("#start").textContent = mode === "mock" ? "Start mock exam" : "Start drill";
+  $("#start").textContent = mode === "mock" ? "Start timed mock" : "Start drill";
   $("#timehint").textContent = mode === "mock"
     ? `${n} questions, ${mmss(n * paceSecs())} on the clock (${mmss(paceSecs())} each, 15% tighter than the real exam).`
     : `${n} questions, no time limit. A stopwatch runs in the background.`;
@@ -159,11 +168,13 @@ function pick(cfg) {
 }
 
 function start(cfg) {
-  const picked = pick(cfg);
+  // A full practice exam copies the real structure and clock (see mock.js). Everything else goes through pick().
+  const sim = cfg.exam ? window.CCARMock.examMock(EX, QS, { seen: id => (store.qstats[id] || {}).seen || 0 }) : null;
+  const picked = sim ? sim.questions : pick(cfg);
   if (!picked.length) { toast("No questions match that selection yet."); return; }
   S = {
-    cfg, mode: cfg.mode, t0: Date.now(), cur: 0, done: false, over: false,
-    limit: cfg.mode === "mock" ? picked.length * paceSecs() : 0, elapsed: 0,
+    cfg, sim, mode: cfg.mode, t0: Date.now(), cur: 0, done: false, over: false, pace: sim ? EX.secsPerQ : paceSecs(),
+    limit: sim ? EX.minutes * 60 : cfg.mode === "mock" ? picked.length * paceSecs() : 0, elapsed: 0,
     items: picked.map(q => ({ q, order: shuffle(q.opts.map((_, i) => i)), picked: [], flagged: false, secs: 0, checked: false })),
   };
   showView("quiz"); renderQuiz(true);
@@ -213,7 +224,7 @@ function renderQuiz(toTop = false) {
   $("#quiz").innerHTML = `
     <div class="qbar">
       <div class="qpos">Question <b>${S.cur + 1}</b> of ${n}</div>
-      <div class="qt">This question <b id="qtime">${mmss(it.secs)}</b> / ${mmss(paceSecs())}</div>
+      <div class="qt">This question <b id="qtime">${mmss(it.secs)}</b> / ${mmss(S.pace)}</div>
       <div class="clock ${S.limit && S.limit - S.elapsed < S.limit * 0.15 ? "low" : ""}"><span class="lbl">${S.limit ? "Time left" : "Elapsed"}</span><b id="clock">${S.limit ? mmss(S.limit - S.elapsed) : mmss(S.elapsed)}</b></div>
       <button id="btn-finish">${drill ? "End session" : "Finish exam"}</button>
     </div>
@@ -267,7 +278,7 @@ function finish() {
     if (it.picked.length || S.mode === "mock") { st.seen++; if (ok) st.ok++; st.last = ok; }
   });
   S.result = { correct, n: S.items.length, per };
-  store.history.push({ t: Date.now(), mode: S.mode, n: S.items.length, correct, secs: S.elapsed, per, over: S.over });
+  store.history.push({ t: Date.now(), mode: S.mode, exam: !!S.sim, n: S.items.length, correct, secs: S.elapsed, per, over: S.over });
   store.history = store.history.slice(-60); save();
   showView("results"); renderResults();
 }
@@ -280,6 +291,11 @@ function renderResults() {
     return `<tr><td>${oidTag(id)}${esc(OBJ_BY[id].t)}</td><td class="num">${p.c}/${p.n}</td><td><div class="bar sm ${band(pc)}"><i style="width:${Math.max(pc, 2)}%"></i></div></td><td class="num">${pc}%</td></tr>`;
   }).join("");
   const missed = S.items.filter(x => !isRight(x)).length;
+  // The official guides say score reports give percent correct by domain, so that table comes first.
+  const doms = domIds().map(d => { const its = S.items.filter(x => x.q.dom === d); return { d, n: its.length, c: its.filter(isRight).length }; }).filter(x => x.n);
+  const domRows = doms.map(x => { const pc = Math.round(100 * x.c / x.n);
+    return `<tr><td>${esc(domLabel(x.d))} <span class="muted">(${EX.domains[x.d].w}% of the exam)</span></td><td class="num">${x.c}/${x.n}</td><td><div class="bar sm ${band(pc)}"><i style="width:${Math.max(pc, 2)}%"></i></div></td><td class="num">${pc}%</td></tr>`; }).join("");
+  const simNote = S.sim && S.sim.scenarios ? `<p class="fine">Scenarios drawn: ${S.sim.scenarios.map(esc).join(", ")}.${S.sim.toppedUp ? ` ${S.sim.toppedUp} question${S.sim.toppedUp === 1 ? " comes" : "s come"} from other scenarios, to keep the domain weights right.` : ""}</p>` : "";
   $("#results").innerHTML = `
     <div class="score ${verdict[0]}">
       <div class="big"><b>${pct}%</b><span>${r.correct} of ${r.n} correct</span></div>
@@ -289,6 +305,8 @@ function renderResults() {
     <div class="acts"><button class="primary" id="r-review">Review every answer</button>
       <button id="r-missed" ${missed ? "" : "disabled"}>Retry the ${missed} I missed</button>
       <button id="r-new">New session</button></div>
+    <h3>By domain</h3>${simNote}
+    <div class="tablewrap"><table><thead><tr><th>Domain</th><th class="num">Correct</th><th></th><th class="num">%</th></tr></thead><tbody>${domRows}</tbody></table></div>
     <h3>By objective</h3>
     <div class="tablewrap"><table><thead><tr><th>Objective</th><th class="num">Correct</th><th></th><th class="num">%</th></tr></thead><tbody>${rows}</tbody></table></div>
     <p class="fine" style="margin-top:18px">Multi-select items are all-or-nothing here. The official score is scaled from 100 to 1,000 with a pass mark of 720, so percent correct is a guide, not a conversion. A steady 85% or more across several different mocks is a sensible buffer before you rebook.</p>`;
@@ -319,7 +337,7 @@ function renderProgress() {
     const pa = practiceAcc(o.id), r = rep(o.id);
     return `<tr><td>${oidTag(o.id)}${esc(o.t)}</td>${EX.hasReport ? `<td class="num">${r != null ? r + "%" : "–"}</td>` : ""}<td class="num">${pa ? pa.pct + "%" : "–"}</td><td class="num">${pa ? pa.seen : 0}</td></tr>`;
   }).join("");
-  const hist = h.slice().reverse().slice(0, 12).map(x => `<tr><td>${new Date(x.t).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}</td><td>${x.mode === "mock" ? "Mock exam" : "Drill"}</td><td class="num">${x.correct}/${x.n}</td><td class="num">${Math.round(100 * x.correct / x.n)}%</td><td class="num">${mmss(x.secs)}</td></tr>`).join("");
+  const hist = h.slice().reverse().slice(0, 12).map(x => `<tr><td>${new Date(x.t).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}</td><td>${x.exam ? "Full practice exam" : x.mode === "mock" ? "Timed mock" : "Drill"}</td><td class="num">${x.correct}/${x.n}</td><td class="num">${Math.round(100 * x.correct / x.n)}%</td><td class="num">${mmss(x.secs)}</td></tr>`).join("");
   $("#progress").innerHTML = `
     <div class="stats"><div><b>${h.length}</b><span>sessions</span></div><div><b>${answered}</b><span>answers given</span></div><div><b>${answered ? Math.round(100 * okc / answered) + "%" : "–"}</b><span>overall accuracy</span></div></div>
     <h3>${EX.hasReport ? "Objectives: score report vs your practice" : "Objectives: your practice"}</h3>
@@ -403,7 +421,7 @@ function buildSetup() {
   $("#examline").innerHTML = `${esc(EX.name)} <span class="muted">· ${EX.code} · ${QS.length} questions</span> <button class="linkbtn" data-act="exams">Switch exam</button>`;
   const nh = QS.filter(q => q.hard).length;
   $("#opt-focus option[value=hard]").hidden = !nh;
-  $("#opt-focus option[value=hard]").textContent = `Hard questions only (${nh}), tougher than the exam`;
+  $("#opt-focus option[value=hard]").textContent = `Hard questions only (${nh})`;
   document.title = `${EX.code} practice`;
 }
 function selectExam(id) {
@@ -455,25 +473,32 @@ async function importReport(file) {
   if (!file) return;
   toast("Reading your report…");
   try {
-    const r = window.CCARReport.parseReport(await readPdfText(file), OBJ);
-    if (r.matched < 3) { toast("No objective scores found in that file. Try “Enter scores by hand”."); return; }
-    store.report = { scores: r.scores, yourScore: r.yourScore, passScore: r.passScore, date: r.date, matched: r.matched, rows: r.rows, manual: false };
+    const text = await readPdfText(file), r = window.CCARReport.parseReport(text, OBJ), domains = window.CCARReport.parseDomains(text, EX.domains), nd = Object.keys(domains).length;
+    if (nd >= 2 && (!EX.objectiveReport || r.matched < 3)) {
+      store.report = { scores: {}, domains, yourScore: r.yourScore, passScore: r.passScore, date: r.date, matched: nd, rows: Object.keys(EX.domains).length, unit: "domains", manual: false };
+      save(); renderHome(); return toast(`Read ${nd} of ${Object.keys(EX.domains).length} domain scores. Check them with “Edit scores”.`);
+    }
+    if (r.matched < 3) { toast("No scores found in that file. Try “Enter scores by hand”."); return; }
+    store.report = { scores: r.scores, domains, yourScore: r.yourScore, passScore: r.passScore, date: r.date, matched: r.matched, rows: r.rows, manual: false };
     save(); renderHome(); toast(`Matched ${r.matched} of ${r.rows} objectives from your report.`);
   } catch (e) { toast("Could not read that PDF: " + (e.message || e)); }
 }
 function editScores() {
-  const rows = domIds().map(d => `<h4>${esc(domLabel(d))}</h4>` + OBJ.filter(o => o.d === d).map(o =>
-    `<div class="es"><label for="es-${o.id}">${oidTag(o.id)}${esc(o.t)}</label><input id="es-${o.id}" type="number" min="0" max="100" inputmode="numeric" placeholder="–" value="${rep(o.id) ?? ""}"></div>`).join("")).join("");
-  $("#modal").innerHTML = `<div class="dlg wide" role="dialog" aria-modal="true" aria-labelledby="es-title"><h3 id="es-title">Percent correct per objective</h3>
-    <p class="muted">Copy the numbers from your score report. Leave blank if an objective was not on your report.</p><div class="esbody">${rows}</div>
+  const dv = d => (store.report && store.report.domains && store.report.domains[d]) ?? "";
+  const rows = domIds().map(d => `<div class="es dom"><label for="esd-${d}"><b>${esc(domLabel(d))}</b></label><input id="esd-${d}" type="number" min="0" max="100" inputmode="numeric" placeholder="–" value="${dv(d)}"></div>` + OBJ.filter(o => EX.objectiveReport && o.d === d).map(o =>
+    `<div class="es"><label for="es-${o.id}">${oidTag(o.id)}${esc(o.t)}</label><input id="es-${o.id}" type="number" min="0" max="100" inputmode="numeric" placeholder="–" value="${((store.report || {}).scores || {})[o.id] ?? ""}"></div>`).join("")).join("");
+  $("#modal").innerHTML = `<div class="dlg wide" role="dialog" aria-modal="true" aria-labelledby="es-title"><h3 id="es-title">Percent correct from your report</h3>
+    <p class="muted">Copy the numbers from your score report. ${EX.objectiveReport ? "Fill in the domains, the objectives or both. " : ""}Leave blank what is not on it.</p><div class="esbody">${rows}</div>
     <div class="acts"><button class="ghost" id="es-cancel">Cancel</button><span class="sp"></span><button class="primary" id="es-save">Save</button></div></div>`;
-  $("#modal").hidden = false; $("#es-" + OBJ[0].id).focus();
+  $("#modal").hidden = false; $("#esd-" + domIds()[0]).focus();
 }
 function saveScores() {
-  const scores = {};
-  OBJ.forEach(o => { const v = $("#es-" + o.id).value; if (v !== "" && !isNaN(+v)) scores[o.id] = Math.min(100, Math.max(0, Math.round(+v))); });
+  const scores = {}, domains = {};
+  const read = (sel, set) => { const el = $(sel), v = el ? el.value : ""; if (v !== "" && !isNaN(+v)) set(Math.min(100, Math.max(0, Math.round(+v)))); };
+  OBJ.forEach(o => read("#es-" + CSS.escape(o.id), v => { scores[o.id] = v; }));
+  domIds().forEach(d => read("#esd-" + d, v => { domains[d] = v; }));
   const keep = store.report || {};
-  store.report = Object.keys(scores).length ? { scores, yourScore: keep.yourScore || null, passScore: keep.passScore || null, date: keep.date || null, manual: true } : null;
+  store.report = Object.keys(scores).length || Object.keys(domains).length ? { scores, domains, yourScore: keep.yourScore || null, passScore: keep.passScore || null, date: keep.date || null, manual: true } : null;
   save(); $("#modal").hidden = true; renderHome();
 }
 document.addEventListener("dragover", e => { if (e.target.closest && e.target.closest("#dropzone")) { e.preventDefault(); e.target.closest("#dropzone").classList.add("over"); } });
@@ -494,6 +519,7 @@ document.addEventListener("click", e => {
   if (b.id === "rp-clear") { store.report = null; save(); renderHome(); return toast("Report removed. Back to a fresh start."); }
   if (b.id === "es-cancel") { $("#modal").hidden = true; return; }
   if (b.id === "es-save") return saveScores();
+  if (b.id === "start-exam") return start({ mode: "mock", exam: true });
   if (b.id === "start") return start({ mode: modeVal(), count: $("#opt-count").value, focus: $("#opt-focus").value, dom: $("#opt-dom").value });
   if (!S) { if (b.id === "p-reset") { if (window._resetArmed) { store = { history: [], qstats: {}, report: store.report }; save(); window._resetArmed = false; toast("History erased."); } else window._resetArmed = true; renderProgress(); } return; }
   if (b.dataset.go !== undefined) return go(+b.dataset.go);

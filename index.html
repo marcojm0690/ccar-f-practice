@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CCAR-F practice</title>
-<meta name="claude:search" content="A timed practice exam for the Claude Certified Architect Foundations certification. It draws randomised scenario-based questions, runs mock exams against a 2-minutes-per-question clock or untimed drills with instant explanations, and shows per-objective results. A study notes tab covers the topics people most often miss.">
+<meta name="claude:search" content="Practice exams for four Claude certifications: Architect Foundations and Professional, Developer Foundations and Professional. It runs full-length timed exams weighted by domain, shorter timed mocks, and untimed drills with instant explanations, and shows results by domain and objective. A study notes tab covers the topics people most often miss.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&display=swap" rel="stylesheet">
@@ -72,9 +72,9 @@ button.mini { padding: 3px 10px; font-size: 12px; }
 .sp { flex: 1; }
 
 /* home */
-.home { display: grid; grid-template-columns: minmax(0, 1fr) 300px; grid-template-areas: "setup side" "map side"; gap: 28px 40px; align-items: start; }
-#setup { grid-area: setup; } #side { grid-area: side; } #mapsec { grid-area: map; }
-@media (max-width: 860px) { .home { grid-template-columns: minmax(0, 1fr); grid-template-areas: "setup" "side" "map"; } }
+.home { display: grid; grid-template-columns: minmax(0, 1fr) 300px; grid-template-areas: "sim side" "setup side" "map side"; grid-template-rows: auto auto 1fr; gap: 28px 40px; align-items: start; }
+#simbox { grid-area: sim; } #setup { grid-area: setup; } #side { grid-area: side; } #mapsec { grid-area: map; }
+@media (max-width: 860px) { .home { grid-template-columns: minmax(0, 1fr); grid-template-areas: "sim" "setup" "side" "map"; grid-template-rows: none; } }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 20px; }
 .modes { border: 0; padding: 0; margin: 0 0 16px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .mode { display: block; border: 1px solid var(--line2); border-radius: 8px; padding: 11px 14px; cursor: pointer; position: relative; }
@@ -83,15 +83,15 @@ button.mini { padding: 3px 10px; font-size: 12px; }
 .mode .md { display: block; font-size: 13px; color: var(--muted); }
 .mode:has(input:checked) { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
 .mode:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
-.fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 14px; }
+.fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 14px; }
 .field { display: flex; flex-direction: column; gap: 4px; }
 .field.full { grid-column: 1 / -1; }
 .field label { font-size: 12.5px; color: var(--muted); }
-select { font: 14px var(--font); padding: 8px 10px; border-radius: 6px; border: 1px solid var(--line2); background: var(--panel); color: var(--ink); }
+select { width: 100%; min-width: 0; text-overflow: ellipsis; font: 14px var(--font); padding: 8px 10px; border-radius: 6px; border: 1px solid var(--line2); background: var(--panel); color: var(--ink); }
 .startrow { display: flex; align-items: center; gap: 16px; margin-top: 20px; flex-wrap: wrap; }
 .hint { font-size: 13px; color: var(--muted); margin: 0; flex: 1 1 200px; }
 #start { padding: 10px 22px; font-size: 15px; }
-@media (max-width: 520px) { .modes, .fields { grid-template-columns: 1fr; } #start { width: 100%; } }
+@media (max-width: 520px) { .modes, .fields { grid-template-columns: minmax(0, 1fr); } #start { width: 100%; } }
 
 #side .panel h2 { font-size: 17px; }
 #side .panel p { font-size: 13.5px; }
@@ -252,6 +252,7 @@ td .oid { margin-right: 8px; }
 #notes .trap b:first-child, #notes .callout b:first-child { margin-right: 4px; }
 
 .foot { margin-top: 48px; padding-top: 16px; border-top: 1px solid var(--line); font-size: 12.5px; max-width: 70ch; }
+main:has(> #quiz:not([hidden])) ~ .foot { max-width: 760px; margin-left: auto; margin-right: auto; }
 #modal { position: fixed; inset: 0; background: rgba(12, 10, 8, .5); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 20; }
 .dlg { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 22px; max-width: 420px; width: 100%; }
 .dlg h3 { margin-top: 0; font-size: 18px; }
@@ -280,10 +281,11 @@ td .oid { margin-right: 8px; }
   <!-- PRACTICE -->
   <section id="home" hidden>
     <div class="home">
+      <section id="simbox" class="panel"></section>
       <section id="setup" class="panel">
-        <h2>Start a session</h2>
+        <h2>Or build your own session</h2>
         <fieldset class="modes"><legend class="sr">Mode</legend>
-          <label class="mode"><input type="radio" name="opt-mode" value="mock" checked><span class="mt">Mock exam</span><span class="md">Timed. Answers at the end.</span></label>
+          <label class="mode"><input type="radio" name="opt-mode" value="mock" checked><span class="mt">Timed mock</span><span class="md">15% faster than the exam. Answers at the end.</span></label>
           <label class="mode"><input type="radio" name="opt-mode" value="drill"><span class="mt">Drill</span><span class="md">Explanation after every answer.</span></label>
         </fieldset>
         <div class="fields">
@@ -294,7 +296,7 @@ td .oid { margin-right: 8px; }
           <div class="field full"><label for="opt-focus">Which questions</label>
             <select id="opt-focus"><option value="adaptive">Weighted towards my weak spots</option><option value="weak">Only objectives at 40% or lower</option><option value="missed">Questions I missed before</option><option value="equal">Everything equally</option><option value="hard">Hard questions only</option></select></div>
         </div>
-        <div class="startrow"><button class="primary" id="start">Start mock exam</button><p class="hint" id="timehint"></p></div>
+        <div class="startrow"><button class="primary" id="start">Start timed mock</button><p class="hint" id="timehint"></p></div>
       </section>
 
       <aside id="side">
@@ -565,6 +567,7 @@ while (true) {
 <div id="modal" hidden></div>
 <div id="toast" hidden role="status"></div>
 <script src="exams.js"></script>
+<script src="mock.js"></script>
 <script src="report.js"></script>
 <script src="app.js"></script>
 </body>
